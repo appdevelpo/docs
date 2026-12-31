@@ -276,3 +276,9 @@ starlight-tabs .tab > [role="tab"][aria-selected="true"] {
   border-radius: var(--miru-radius-sm);
   background-color: var(--sl-color-bg-inline-code);
 }
+
+/* Chinese text can break after any character, so narrow columns would collapse
+   to one character per line. Wide tables scroll sideways instead. */
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  min-width: 5.5em;
+}
