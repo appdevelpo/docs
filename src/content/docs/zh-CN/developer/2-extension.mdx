@@ -43,6 +43,25 @@ Miru Alpha 的扩展系统同时支持 **JavaScript** 与 **Go** 两种语言运
 
 ## 选择运行时
 
+两种运行时返回相同的数据，在应用中的表现也一致。请按扩展源的需要选择：
+
+| 你的扩展源 | 选择 |
+| :- | :- |
+| JSON API 或简单的 HTML 网站 | JavaScript |
+| 需要移植网站自身的 JavaScript，或更新旧的 Miru 扩展 | JavaScript |
+| 解密视频、还原被打乱的图片，或处理大量二进制数据 | Go，配合 [SDK 字节辅助函数](/docs/zh-cn/developer/go/4-running-scriggo/) |
+| 大型解析器，需要类型检查、单元测试与调试 | Go |
+| 会拒绝非浏览器请求的网站 | 皆可，使用 `Miru.openWebView` 或 `sdk.OpenWebView` |
+
+| | JavaScript（goja） | Go（Scriggo） |
+| :- | :- | :- |
+| 可用的库 | 内置模块，通过 `require` 引入 | miru-core 已注册的包，通过 `import` 引入 |
+| 大量循环 | 较慢 | 较快，且 SDK 辅助函数以原生代码运行 |
+| 何时发现错误 | 运行时 | 大多在编译时 |
+| 本地测试 | 在应用中 | 先用 `go test` 与调试器，再用 Scriggo |
+| 语言支持 | 现代 JavaScript，不含未内置的浏览器或 Node API | Go，但不支持方法、自定义接口与带标签的 `break` |
+| 单次调用时限 | 3 分钟 | 无，请[自行限制循环](/docs/zh-cn/developer/go/4-running-scriggo/#你需要做的事) |
+
 元数据写好后，按你的语言选择对应的开发指南，其中包含完整的入口函数、请求/设置 API 与可运行示例：
 
 - **JavaScript**：[JavaScript 扩展 V2（goja）](/docs/zh-cn/developer/js/1-get-started/)（推荐）；沿用旧写法的请看 [JavaScript 扩展 V1（旧版）](/docs/zh-cn/developer/js/2-legacy-v1/)。

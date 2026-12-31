@@ -45,6 +45,25 @@ Required fields: `@name`, `@version`, `@package`, `@webSite`, `@type`, `@apiVers
 
 ## Choose a Runtime
 
+Both runtimes return the same data and look the same in the app. Choose by what your source needs:
+
+| Your source | Use |
+| :- | :- |
+| A JSON API or a simple HTML site | JavaScript |
+| The site's own JavaScript has to be ported, or you are updating an old Miru extension | JavaScript |
+| Decrypting video, unscrambling images or other work on large binary data | Go, with the [SDK byte helpers](/docs/en/developer/go/4-running-scriggo/) |
+| A large parser that you want to type-check, unit test and debug | Go |
+| A site that rejects requests not made by a browser | Either, with `Miru.openWebView` or `sdk.OpenWebView` |
+
+| | JavaScript (goja) | Go (Scriggo) |
+| :- | :- | :- |
+| Libraries | Bundled modules, through `require` | Packages registered in miru-core, through `import` |
+| Heavy loops | Slow | Faster, and SDK helpers run as native code |
+| Mistakes show up | When the code runs | Mostly when it compiles |
+| Local testing | In the app | `go test`, a debugger, then Scriggo |
+| Language support | Modern JavaScript, without browser or Node APIs that are not bundled | Go without methods, custom interfaces or labeled `break` |
+| Time limit per call | 3 minutes | None: [limit your own loops](/docs/en/developer/go/4-running-scriggo/#what-you-need-to-do) |
+
 Once the metadata is in place, pick the guide for your language. Each contains the full entry points, request and settings APIs, and a runnable example:
 
 - **JavaScript**: [JavaScript Extensions V2 (goja)](/docs/en/developer/js/1-get-started/) (recommended); for the old style see [JavaScript Extensions V1 (legacy)](/docs/en/developer/js/2-legacy-v1/).

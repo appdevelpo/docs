@@ -26,6 +26,29 @@ description: 运行时 Miru 如何用 Scriggo 引擎编译并执行 Go 扩展（
 - **只能使用后端已有的包**：扩展里 `import` 的包必须是 miru-core 后端已使用并在 `packages.go` 导出的（见 [详细用法](/docs/zh-cn/developer/go/2-detail-usage/) 的「可导入的包」）。引入未在 `packages.go` 注册的包会编译失败。
 - **受 Scriggo 限制约束**：方法声明、接口定义、部分 `for range` 写法等不被支持，详见 [详细用法](/docs/zh-cn/developer/go/2-detail-usage/) 的「Scriggo 的限制」。
 
+## 你需要做的事
+
+- **先检查导入的包。** 只能导入 miru-core 已注册的包。如果缺少你要的包，先看 SDK 辅助函数或标准库能否代替，或把需要的少量函数复制到自己的文件中。都不行时，请[提交 Issue](https://github.com/miru-project/miru-core/issues)，写明包名与用途。
+- **使用 Miru 的 Scriggo 版本测试。** Miru 使用自己的 fork，用原版 Scriggo 测试的结果可能不同。`plug/` 测试台已经配置好；在自己的模块中，请在 `go.mod` 加上这一行：
+
+  ```text
+  replace github.com/open2b/scriggo => github.com/appdevelpo/scriggo v0.0.0
+  ```
+
+- **自行限制循环。** Miru 不会中止运行过久的 Go 调用。`sdk.Fetch` 等待响应 30 秒后会停止，但重试、轮询或不断翻“下一页”的循环需要自己设置上限：
+
+  ```go
+  deadline := time.Now().Add(2 * time.Minute)
+  for page := 1; page <= 50; page++ { // 循环一定要有上限
+      if time.Now().After(deadline) {
+          return nil, errors.New("loading chapters took too long")
+      }
+      // sdk.Fetch(...)
+  }
+  ```
+
+  如果直接使用 `net/http`，请为 client 设置 `Timeout`，因为默认的 client 没有超时。
+
 ## 性能优化
 
 你写的代码由 Scriggo 解释执行，而 `import` 的包都是编译好的 Go 代码。解析网页大多是原生代码在工作，无需优化；逐字节处理图片或视频分段的循环则需要。

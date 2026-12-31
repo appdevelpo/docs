@@ -43,6 +43,25 @@ Miru Alpha 的插件系統同時支持 **JavaScript** 與 **Go** 兩種語言運
 
 ## 選擇運行時
 
+兩種運行時返回相同的數據，在應用中的表現也一致。請按插件源的需要選擇：
+
+| 你的插件源 | 選擇 |
+| :- | :- |
+| JSON API 或簡單的 HTML 網站 | JavaScript |
+| 需要移植網站自身的 JavaScript，或更新舊的 Miru 插件 | JavaScript |
+| 解密視頻、還原被打亂的圖片，或處理大量二進制數據 | Go，配合 [SDK 字節輔助函數](/docs/developer/go/4-running-scriggo/) |
+| 大型解析器，需要類型檢查、單元測試與調試 | Go |
+| 會拒絕非瀏覽器請求的網站 | 皆可，使用 `Miru.openWebView` 或 `sdk.OpenWebView` |
+
+| | JavaScript（goja） | Go（Scriggo） |
+| :- | :- | :- |
+| 可用的庫 | 內置模塊，通過 `require` 引入 | miru-core 已註冊的包，通過 `import` 引入 |
+| 大量循環 | 較慢 | 較快，且 SDK 輔助函數以原生代碼運行 |
+| 何時發現錯誤 | 運行時 | 大多在編譯時 |
+| 本地測試 | 在應用中 | 先用 `go test` 與調試器，再用 Scriggo |
+| 語言支持 | 現代 JavaScript，不含未內置的瀏覽器或 Node API | Go，但不支持方法、自定義接口與帶標籤的 `break` |
+| 單次調用時限 | 3 分鐘 | 無，請[自行限制循環](/docs/developer/go/4-running-scriggo/#你需要做的事) |
+
 元數據寫好後，按你的語言選擇對應的開發指南，其中包含完整的入口函數、請求/設置 API 與可運行示例：
 
 - **JavaScript**：[JavaScript 插件 V2（goja）](/docs/developer/js/1-get-started/)（推薦）；沿用舊寫法的請看 [JavaScript 插件 V1（舊版）](/docs/developer/js/2-legacy-v1/)。

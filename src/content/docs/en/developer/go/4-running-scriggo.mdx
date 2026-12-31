@@ -26,6 +26,24 @@ The host reads `my.extension.go` from the extension directory, compiles it with 
 - **Only packages the backend already uses are importable**: packages you `import` must be part of the miru-core binary and exported in `packages.go` (see "Importable Packages" in [Detail Usage](/docs/en/developer/go/2-detail-usage/)). Importing a package that is not registered in `packages.go` fails compilation.
 - **Scriggo limitations apply**: method declarations, interface definitions, some `for range` forms, etc. are unsupported — see "Scriggo Limitations" in [Detail Usage](/docs/en/developer/go/2-detail-usage/).
 
+## What you need to do
+
+- **Check your imports first.** Only packages registered in miru-core can be imported. If yours is missing, look for an SDK helper or a standard library package that does the job, or copy the few functions you need into your file. If neither works, [open an issue](https://github.com/miru-project/miru-core/issues) with the package name and your use case.
+- **Test with Miru's version of Scriggo.** Miru uses its own fork, so results from the original Scriggo can differ. The `plug/` bench is already set up for it. In your own module, add the `replace` line shown under [Write your own test](#write-your-own-test).
+- **Limit your own loops.** Miru does not stop a Go call that runs too long. `sdk.Fetch` stops waiting for a response after 30 seconds, but a loop that retries, polls or follows "next page" links needs its own limit:
+
+  ```go
+  deadline := time.Now().Add(2 * time.Minute)
+  for page := 1; page <= 50; page++ { // never loop without an upper bound
+      if time.Now().After(deadline) {
+          return nil, errors.New("loading chapters took too long")
+      }
+      // sdk.Fetch(...)
+  }
+  ```
+
+  If you use `net/http` directly, set a `Timeout` on the client, because the default client has none.
+
 ## Performance
 
 Scriggo interprets your code, while every package you import runs as compiled Go. Parsing a page is mostly native work and needs no tuning. A loop over every byte of an image or a video segment does.
