@@ -3,7 +3,7 @@ title: 详细用法
 description: Go 扩展的 sdk 用法、返回类型、完整示例与 Scriggo 限制
 ---
 
-本页深入讲解 Go 扩展的 `sdk` 用法、返回类型、完整示例、Scriggo 限制与可导入的包。入口函数的声明见 [快速开始](/docs/developer/go/1-get-started/)；两种运行方式见 [原生 Go 运行](/docs/developer/go/3-running-native/) 与 [Scriggo 运行](/docs/developer/go/4-running-scriggo/)。
+本页深入讲解 Go 扩展的 `sdk` 用法、返回类型、完整示例、Scriggo 限制与可导入的包。入口函数的声明见 [快速开始](/docs/zh-cn/developer/go/1-get-started/)；两种运行方式见 [原生 Go 运行](/docs/zh-cn/developer/go/3-running-native/) 与 [Scriggo 运行](/docs/zh-cn/developer/go/4-running-scriggo/)。
 
 ## 返回类型速查
 
@@ -215,7 +215,7 @@ func Search(pkg, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListIte
 
 注意事项：
 
-- 状态只存在于内存中，应用重启或扩展文件改动后就会丢失；需要永久保存的内容请使用[设置](/docs/developer/go/sdk-api-reference/)。
+- 状态只存在于内存中，应用重启或扩展文件改动后就会丢失；需要永久保存的内容请使用[设置](/docs/zh-cn/developer/go/sdk-api-reference/)。
 - 由函数调用初始化的变量必须写明类型：写成 `var seen map[string]bool = load()`，而不是 `var seen = load()`。
 - 函数与 channel 不会保留。
 - 对包级变量的嵌套字段赋值（`cfg.Nested.Flag = true`）在 Scriggo 中不会生效，请改为对整个内层结构体赋值。

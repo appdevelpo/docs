@@ -8,7 +8,8 @@ export const locales = {
         label: "繁體中文",
         lang: "zh-TW",
     },
-    "zh-CN": {
+    // Lowercase, because Astro lowercases the content paths: src/content/docs/zh-CN -> /zh-cn/
+    "zh-cn": {
         label: "简体中文",
         lang: "zh-CN",
     },

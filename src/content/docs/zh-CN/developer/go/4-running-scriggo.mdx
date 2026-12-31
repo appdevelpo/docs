@@ -3,7 +3,7 @@ title: Scriggo 运行
 description: 运行时 Miru 如何用 Scriggo 引擎编译并执行 Go 扩展（阶段二）
 ---
 
-本页讲**阶段二 · Scriggo VM（运行期）**：宿主在运行时如何驱动你在 [原生 Go 运行](/docs/developer/go/3-running-native/) 中写好的扩展。
+本页讲**阶段二 · Scriggo VM（运行期）**：宿主在运行时如何驱动你在 [原生 Go 运行](/docs/zh-cn/developer/go/3-running-native/) 中写好的扩展。
 
 ## 同一份源码，运行时被 Scriggo 执行
 
@@ -66,7 +66,7 @@ description: 运行时 Miru 如何用 Scriggo 引擎编译并执行 Go 扩展（
 
 ### 使用测试环境
 
-[appdevelpo/repo](https://github.com/appdevelpo/repo) 的 `plug/` 会替你用 Scriggo 运行每个入口函数，见 [环境搭建](/docs/developer/1-environment/)。
+[appdevelpo/repo](https://github.com/appdevelpo/repo) 的 `plug/` 会替你用 Scriggo 运行每个入口函数，见 [环境搭建](/docs/zh-cn/developer/1-environment/)。
 
 ### 自己编写测试
 
@@ -101,7 +101,7 @@ func TestUnderScriggo(t *testing.T) {
 }
 ```
 
-它需要 [原生 Go 运行](/docs/developer/go/3-running-native/) 中的 `TestMain`，并在 `go.mod` 中使用 miru-core 的 Scriggo 分支：
+它需要 [原生 Go 运行](/docs/zh-cn/developer/go/3-running-native/) 中的 `TestMain`，并在 `go.mod` 中使用 miru-core 的 Scriggo 分支：
 
 ```text
 replace github.com/open2b/scriggo => github.com/appdevelpo/scriggo v0.0.0
@@ -161,5 +161,5 @@ go test -run TestSearch -v   # 用 go test 复现：是返回结构不对，还�
 - **超大单函数**：把巨量常量/类型/闭包拆到多个入口函数，避免触发性能硬上限。
 
 :::tip
-由于阶段一与阶段二共用源码、返回结构一致，你在 [原生 Go 运行](/docs/developer/go/3-running-native/) 用 `go test` 验证通过的扩展，放进 Miru 后几乎不会出现运行期差异。若运行期报错，优先检查是否使用了 Scriggo 不支持的语法或引入了未在 `packages.go` 注册的包。
+由于阶段一与阶段二共用源码、返回结构一致，你在 [原生 Go 运行](/docs/zh-cn/developer/go/3-running-native/) 用 `go test` 验证通过的扩展，放进 Miru 后几乎不会出现运行期差异。若运行期报错，优先检查是否使用了 Scriggo 不支持的语法或引入了未在 `packages.go` 注册的包。
 :::
