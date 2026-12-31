@@ -34,8 +34,18 @@ export default defineConfig({
             ],
             customCss: [
                 // Relative path to your custom CSS file
-                "./src/assets/landing.css",
+                "./src/assets/theme.css",
             ],
+            components: {
+                SiteTitle: "./src/components/SiteTitle.astro",
+            },
+            expressiveCode: {
+                styleOverrides: {
+                    borderRadius: "0.625rem",
+                    borderColor: "var(--miru-border)",
+                    frames: { shadowColor: "transparent" },
+                },
+            },
             sidebar: [
                 {
                     label: "開發指南",

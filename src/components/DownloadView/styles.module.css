@@ -10,22 +10,28 @@
 .button {
   display: inline-block;
   align-items: center;
-  border-radius: 999rem;
-  padding: 0.8rem 1.125rem;
+  border: 1px solid var(--miru-border);
+  border-radius: var(--miru-radius);
+  padding: 0.6rem 0.875rem;
   margin-bottom: 0.5rem;
   line-height: 1.1875;
   text-decoration: none;
   font-size: var(--sl-text-sm);
-  background: var(--sl-color-text-accent);
-  color: var(--sl-color-black) !important;
-  margin-right: 1rem;
+  font-weight: 500;
+  background: var(--miru-card);
+  color: var(--miru-foreground) !important;
+  margin-right: 0.5rem;
   cursor: pointer;
+}
+
+.button:hover {
+  background: var(--miru-secondary);
 }
 
 .markdown-body h3 {
   margin-top: 2rem;
   margin-bottom: 1rem;
-  font-size: 1.5rem;
+  font-size: 1.125rem;
   font-weight: 600;
   line-height: 1.25;
 }

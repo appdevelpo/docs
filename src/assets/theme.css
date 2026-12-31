@@ -1,0 +1,271 @@
+/*
+ * Docs theme mirroring the Miru Alpha app: forui "zinc" base, no accent colour,
+ * Inter, 1px borders and flat surfaces.
+ * Source of the values: miru_new/lib/utils/theme/{theme,miru_colors}.dart
+ */
+@font-face {
+  font-family: "Inter";
+  src: url("./fonts/inter-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* App tokens (dark) */
+  --miru-background: #09090b;
+  --miru-foreground: #fafafa;
+  --miru-card: #18181b;
+  --miru-secondary: #27272a;
+  --miru-muted-foreground: #9f9fa9;
+  --miru-border: rgb(255 255 255 / 0.1);
+  --miru-primary: #e4e4e7;
+  --miru-primary-foreground: #18181b;
+  --miru-radius-sm: 0.375rem;
+  --miru-radius: 0.625rem;
+  --miru-radius-lg: 0.875rem;
+
+  /* Starlight tokens */
+  --sl-font: "Inter";
+  --sl-color-white: var(--miru-foreground);
+  --sl-color-gray-1: #f4f4f5;
+  --sl-color-gray-2: #d4d4d8;
+  --sl-color-gray-3: var(--miru-muted-foreground);
+  --sl-color-gray-4: #52525c;
+  --sl-color-gray-5: #27272a;
+  --sl-color-gray-6: #18181b;
+  --sl-color-black: var(--miru-background);
+
+  --sl-color-accent-low: #27272a;
+  --sl-color-accent: #71717b;
+  --sl-color-accent-high: var(--miru-primary);
+  --sl-color-text-accent: var(--miru-primary);
+  --sl-color-text-invert: var(--miru-primary-foreground);
+
+  --sl-color-bg-nav: var(--miru-background);
+  --sl-color-bg-sidebar: var(--miru-background);
+  --sl-color-bg-inline-code: var(--miru-secondary);
+  --sl-color-hairline-light: var(--miru-border);
+  --sl-color-hairline: var(--miru-border);
+  --sl-color-hairline-shade: var(--miru-border);
+  --sl-color-backdrop-overlay: rgb(0 0 0 / 0.6);
+
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: 0 2px 8px rgb(0 0 0 / 0.1);
+
+  /* The app's type scale is compact, so headings step down from Starlight's. */
+  --sl-text-h1: 1.875rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.25rem;
+  --sl-text-h4: 1.125rem;
+  --sl-text-h5: 1rem;
+  --sl-sidebar-width: 17rem;
+}
+
+:root[data-theme="light"] {
+  /* App tokens (light, with the default 0.5 base tint) */
+  --miru-background: #f2f2f3;
+  --miru-foreground: #09090b;
+  --miru-card: #f2f2f3;
+  --miru-secondary: #e4e4e7;
+  --miru-muted-foreground: #60606a;
+  --miru-border: #d9d9dd;
+  --miru-primary: #18181b;
+  --miru-primary-foreground: #fafafa;
+
+  --sl-color-gray-1: #18181b;
+  --sl-color-gray-2: #3f3f46;
+  --sl-color-gray-4: #9f9fa9;
+  --sl-color-gray-5: #d4d4d8;
+  --sl-color-gray-6: #eaeaeb;
+  --sl-color-gray-7: #f2f2f3;
+
+  --sl-color-accent-low: #e4e4e7;
+  --sl-color-backdrop-overlay: rgb(0 0 0 / 0.2);
+}
+
+@media (min-width: 50em) {
+  :root {
+    --sl-nav-height: 3.5rem;
+    --sl-text-h1: 2.25rem;
+    --sl-text-h2: 1.625rem;
+    --sl-text-h3: 1.25rem;
+    --sl-text-h4: 1.125rem;
+  }
+}
+
+/* Header: compact search trigger */
+button[data-open-modal] {
+  height: 2.25rem;
+}
+
+@media (min-width: 50rem) {
+  button[data-open-modal] {
+    border-color: var(--miru-border);
+    border-radius: var(--miru-radius);
+    background-color: var(--miru-card);
+    color: var(--miru-muted-foreground);
+  }
+}
+
+/* Sidebar: small muted group labels, neutral fill on the current page */
+.sidebar-content .group-label .large {
+  font-size: var(--sl-text-xs);
+  font-weight: 500;
+  color: var(--miru-muted-foreground);
+}
+
+.sidebar-content summary .caret {
+  font-size: 1rem;
+  color: var(--miru-muted-foreground);
+}
+
+.sidebar-content ul ul li {
+  margin-inline-start: 0;
+  border-inline-start: 0;
+  padding-inline-start: 0;
+}
+
+.sidebar-content ul ul ul {
+  margin-block: 0.125rem 0.75rem;
+}
+
+.sidebar-content a {
+  margin-block: 0.125rem;
+  padding-block: 0.4rem;
+  border-radius: var(--miru-radius);
+  font-weight: 500;
+  color: var(--miru-foreground);
+}
+
+.sidebar-content a:hover {
+  background-color: color-mix(in srgb, var(--miru-secondary) 50%, transparent);
+}
+
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover,
+.sidebar-content a[aria-current="page"]:focus {
+  font-weight: 500;
+  color: var(--miru-foreground);
+  background-color: var(--miru-secondary);
+}
+
+/* Buttons */
+.sl-link-button {
+  min-height: 2.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--miru-radius);
+  font-size: var(--sl-text-sm);
+  font-weight: 500;
+}
+
+.sl-link-button svg {
+  font-size: 1.125rem;
+}
+
+.sl-link-button.primary {
+  color: var(--miru-primary-foreground);
+}
+
+.sl-link-button.primary:hover {
+  color: var(--miru-primary-foreground);
+  background-color: color-mix(in srgb, var(--miru-primary) 90%, var(--miru-background));
+}
+
+.sl-link-button.secondary,
+.sl-link-button.minimal {
+  padding-inline: 1rem;
+  border-color: var(--miru-border);
+  background-color: var(--miru-card);
+}
+
+.sl-link-button.secondary:hover,
+.sl-link-button.minimal:hover {
+  background-color: var(--miru-secondary);
+}
+
+.hero .actions {
+  gap: 0.5rem;
+}
+
+/* App icon in the hero */
+.hero > img {
+  width: min(45%, 11rem);
+  border: 1px solid var(--miru-border);
+  border-radius: 22%;
+}
+
+@media (min-width: 50rem) {
+  .hero > img {
+    width: min(100%, 17rem);
+  }
+}
+
+/* Cards */
+.card {
+  padding: 1.25rem;
+  border: 1px solid var(--miru-border);
+  border-radius: var(--miru-radius-lg);
+  background-color: var(--miru-card);
+}
+
+.card .title {
+  font-size: var(--sl-text-lg);
+}
+
+.pagination-links a {
+  border-color: var(--miru-border);
+  border-radius: var(--miru-radius-lg);
+  background-color: var(--miru-card);
+}
+
+.pagination-links a:hover {
+  border-color: var(--miru-border);
+  background-color: var(--miru-secondary);
+}
+
+.pagination-links .link-title {
+  font-size: var(--sl-text-base);
+  font-weight: 600;
+}
+
+/* Asides: a neutral card; only the title keeps the semantic colour */
+.starlight-aside {
+  border: 1px solid var(--miru-border);
+  border-radius: var(--miru-radius);
+  background-color: var(--miru-card);
+}
+
+.starlight-aside__title {
+  font-size: var(--sl-text-sm);
+}
+
+/* Tabs: the app's segmented control */
+starlight-tabs [role="tablist"] {
+  width: max-content;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border: 1px solid var(--miru-border);
+  border-radius: var(--miru-radius);
+}
+
+starlight-tabs .tab > [role="tab"] {
+  padding: 0.375rem 0.875rem;
+  border-radius: var(--miru-radius-sm);
+  box-shadow: none;
+  font-size: var(--sl-text-sm);
+  font-weight: 500;
+}
+
+starlight-tabs .tab > [role="tab"][aria-selected="true"] {
+  font-weight: 500;
+  color: var(--miru-primary-foreground);
+  background-color: var(--miru-primary);
+}
+
+/* Inline code */
+.sl-markdown-content code:not(:where(.not-content *, pre *)) {
+  border-radius: var(--miru-radius-sm);
+  background-color: var(--sl-color-bg-inline-code);
+}

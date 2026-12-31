@@ -5,7 +5,7 @@ template: splash
 hero:
   tagline: 免费、开源的  支持视频、漫画、小说扩展源的多功能媒体娱乐应用，支持 Android、Windows、Linux.
   image:
-    file: ../../../assets/images/kanban.png
+    file: ../../../assets/images/miru-leaf.svg
   actions:
     - text: 开始使用
       link: /docs/download/
@@ -14,10 +14,11 @@ hero:
     - text: 扩展文档
       link: /docs/developer/
       icon: external
+      variant: secondary
 ---
 
 import ColorCard from "@components/ColorCard.astro";
-import myImage from "@assets/images/screenshot.png";
+import myImage from "@assets/images/screenshot.webp";
 
 <ColorCard title="Miru Alpha" image={myImage} description="基于 Flutter 前端与 Go 后端（miru-core）的 Miru Alpha，扩展由 goja（JavaScript）与 Scriggo（Go）引擎驱动，功能正在逐步完善">
 

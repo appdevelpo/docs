@@ -5,7 +5,7 @@ template: splash
 hero:
   tagline: Free, Open Source  A multifunctional media entertainment application that supports video, comics, and novel expansion sources, supporting Android, Windows, and Linux.
   image:
-    file: ../../../assets/images/kanban.png
+    file: ../../../assets/images/miru-leaf.svg
   actions:
     - text: Get Started
       link: /docs/en/download/
@@ -14,10 +14,11 @@ hero:
     - text: Development docs
       link: /docs/en/developer/
       icon: external
+      variant: secondary
 ---
 
 import ColorCard from "@components/ColorCard.astro";
-import myImage from "@assets/images/screenshot.png";
+import myImage from "@assets/images/screenshot.webp";
 
 <ColorCard title="Miru Alpha" image={myImage} description="Miru Alpha, built with a Flutter frontend and a Go backend (miru-core). Extensions are driven by the goja (JavaScript) and Scriggo (Go) engines, and functionality is being completed gradually.">
 
