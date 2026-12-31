@@ -6,18 +6,18 @@
 
 这个站点使用的是 [starlight](https://starlight.astro.build/). 站点内容使用 MDX 编写，文件都在根目录中. 如果只有一些简单的修改，你可以直接在 GitHub 网页端进行修改并新建一个 Pull Request.
 
-在本地开发中，[Deno](https://deno.com/) 被选用为项目的包管理器与运行时，你需要使用 Deno 安装依赖：
+在本地开发中，本项目使用 [Node.js](https://nodejs.org/)（22.12 或更高版本）作为运行时，并使用 [pnpm](https://pnpm.io/) 管理依赖：
 
 ```bash
-deno install
-deno task dev
-deno task build
-deno task preview
+pnpm install
+pnpm dev
+pnpm build
+pnpm preview
 ```
 
-也可以通过 `deno run -A npm:astro dev` 等命令直接以 npm 包形式运行 Astro。
+也可以通过 `pnpm astro <命令>` 直接运行 Astro 命令行工具。
 
-**请注意！请务必在修改后使用 `build` 和 `start` 查看构建产物是否正常输出！**
+**请注意！请务必在修改后使用 `build` 和 `preview` 查看构建产物是否正常输出！**
 
 ## Working on the content 修改文字
 

@@ -6,18 +6,18 @@
 
 This site is built with [starlight](https://starlight.astro.build/). The content of the site is written in MDX and the files are located in the root directory. If you only have minor changes, you can directly make modifications on the GitHub web interface and create a new pull request.
 
-For local development, [Deno](https://deno.com/) is chosen as the project's package manager and runtime. You need to use Deno to install dependencies:
+For local development, this project runs on [Node.js](https://nodejs.org/) (22.12 or newer) and uses [pnpm](https://pnpm.io/) to manage dependencies:
 
 ```bash
-deno install
-deno task dev
-deno task build
-deno task preview
+pnpm install
+pnpm dev
+pnpm build
+pnpm preview
 ```
 
-You can also run Astro directly as an npm package via `deno run -A npm:astro dev`.
+You can also run the Astro CLI directly via `pnpm astro <command>`.
 
-**Please note! After making modifications, make sure to use `build` and `start` to check if the build output is correct!**
+**Please note! After making modifications, make sure to use `build` and `preview` to check if the build output is correct!**
 
 ## Modifying Text
 

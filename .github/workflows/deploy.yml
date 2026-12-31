@@ -21,25 +21,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Deno
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
+      # Reads the pnpm version from "packageManager" in package.json
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
 
-      - name: Cache Deno dependencies
-        uses: actions/cache@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
         with:
-          path: |
-            ~/.cache/deno
-            ~/.local/share/deno
-          key: ${{ runner.os }}-deno-${{ hashFiles('**/deno.lock', '**/package.json') }}
-          restore-keys: |
-            ${{ runner.os }}-deno-
+          node-version: 24
+          cache: pnpm
 
       - name: Build project
         run: |
-          deno install
-          deno task build
+          pnpm install --frozen-lockfile
+          pnpm build
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

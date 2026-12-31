@@ -18,6 +18,19 @@ export const locales = {
     },
 };
 
+// Bundle every dependency into the prerender build. By default Vite leaves out packages
+// it finds in a parent folder (e.g. ~/node_modules), and the build then loads the wrong
+// copy. This has to be a plugin: Astro's build overwrites
+// `vite.environments.prerender`.
+const bundlePrerenderDeps = {
+    name: "bundle-prerender-deps",
+    configEnvironment(name) {
+        if (name !== "prerender") return;
+        // sharp is a native module and cannot be bundled.
+        return { resolve: { noExternal: [/./], external: ["sharp"] } };
+    },
+};
+
 // https://astro.build/config
 export default defineConfig({
     site: "https://appdevelpo.github.io",
@@ -177,6 +190,9 @@ export default defineConfig({
         react(),
         mdx(),
     ],
+    vite: {
+        plugins: [bundlePrerenderDeps],
+    },
     // Process images with sharp: https://docs.astro.build/en/guides/assets/#using-sharp
     image: {
         service: {
