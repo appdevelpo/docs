@@ -1,0 +1,68 @@
+---
+import { Image } from "astro:assets";
+import desktop from "@assets/images/desktop.webp";
+import mobileHome from "@assets/images/mobile-home.webp";
+import mobileFavorite from "@assets/images/mobile-favorite.webp";
+
+interface Props {
+  /** Alt text for the desktop, phone home and phone favorites screenshots. */
+  alts: [string, string, string];
+}
+
+const images = [desktop, mobileHome, mobileFavorite];
+const { alts } = Astro.props;
+---
+
+<figure class="not-content">
+  <div class="shots">
+    {
+      images.map((image, i) => (
+        <a href={image.src}>
+          <Image src={image} alt={alts[i]} quality={90} loading="eager" />
+        </a>
+      ))
+    }
+  </div>
+  <figcaption><slot /></figcaption>
+</figure>
+
+<style>
+  .shots {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+  }
+  .shots a:first-child {
+    grid-column: 1 / -1;
+  }
+  .shots a {
+    display: block;
+    overflow: hidden;
+    border: 1px solid var(--miru-border);
+    border-radius: var(--miru-radius-lg);
+  }
+  .shots img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  figcaption {
+    margin-top: 0.75rem;
+    font-size: var(--sl-text-xs);
+    line-height: 1.5;
+    text-align: center;
+    color: var(--sl-color-gray-3);
+  }
+  figcaption :global(a) {
+    color: inherit;
+  }
+  @media (min-width: 50rem) {
+    /* Columns follow the aspect ratios (1300x800, 412x880), so heights match. */
+    .shots {
+      grid-template-columns: 1.625fr 0.468fr 0.468fr;
+    }
+    .shots a:first-child {
+      grid-column: auto;
+    }
+  }
+</style>

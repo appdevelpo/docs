@@ -3,7 +3,7 @@ title: Miru Alpha
 description: 開始使用 Miru Alpha
 template: splash
 hero:
-  tagline: 免費、開源的  支持視頻、漫畫、小說插件源的多功能媒體娛樂應用，支持 Android、Windows、Linux.
+  tagline: 免費、開源的影片、漫畫與小說應用，內容來自你安裝的插件。支援 Android、Linux 和 Windows。
   image:
     file: ../../assets/images/miru-leaf.svg
   actions:
@@ -13,37 +13,31 @@ hero:
       variant: primary
     - text: 插件文檔
       link: /docs/developer/
-      icon: external
+      icon: open-book
       variant: secondary
 ---
 
-import ColorCard from "@components/ColorCard.astro";
-import myImage from "@assets/images/screenshot.webp";
+import Screenshots from "@components/Screenshots.astro";
+import FeatureGrid from "@components/FeatureGrid.astro";
+import AboutMiru from "@components/AboutMiru.astro";
 
-<ColorCard title="Miru Alpha" image={myImage} description="基於 Flutter 前端與 Go 後端（miru-core）的 Miru Alpha，插件由 goja（JavaScript）與 Scriggo（Go）引擎驅動，功能正在逐步完善">
+<Screenshots alts={["桌面版首頁", "手機版首頁", "手機版收藏頁"]}>
+圖中作品：<a href="https://www.peppercarrot.com">Pepper&amp;Carrot</a>，作者 David Revoy（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，經裁切）；<a href="https://peach.blender.org">Big Buck Bunny</a> 和 <a href="https://durian.blender.org">Sintel</a> © Blender Foundation（<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>）；書籍封面來自 <a href="https://standardebooks.org">Standard Ebooks</a>。
+</Screenshots>
 
-🎉 利用 Miru 的插件系統，可以輕鬆的添加新的源
+<FeatureGrid
+  items={[
+    { icon: "video", title: "影片", text: "支援 HLS、直接連結和種子，可切換畫質、載入外掛字幕，可選 Anime4K 銳化。" },
+    { icon: "manga", title: "漫畫", text: "由左至右、由右至左和條漫模式。" },
+    { icon: "novel", title: "小說", text: "分頁、捲動和雙欄排版，字型和主題可調整。" },
+    { icon: "library", title: "收藏庫", text: "跨來源搜尋、可加標籤的收藏、歷史記錄和繼續觀看。" },
+    { icon: "download", title: "下載", text: "三類內容都可離線觀看，HLS 影片會轉換為 MP4。" },
+    { icon: "extension", title: "插件", text: "可用 JavaScript 或 Go 編寫，並可新增自訂倉庫。" },
+    { icon: "tracking", title: "追蹤", text: "AniList 和 TMDB，尚不支援自動同步進度。" },
+    { icon: "network", title: "網路", text: "支援 HTTP 和 SOCKS 代理。" },
+  ]}
+/>
 
-🦋 使用對應系統 UI 設計語言，讓你的體驗更加統一，不割裂
-
-📱 支持多平臺，包括 Android、Windows、Linux。
-
-🌐 支持自定義插件倉庫與代理。
-
-📦 官方插件倉庫提供視頻源，無需編寫任何插件即可使用。
-
-📜 使用 TMDB 獲取影視信息，支持多語言。
-
-📚 支持在線觀看多種視頻、漫畫、小說源，實現多平臺的統一。
-
-📖 支持保存觀看進度，不在擔心看到一半的視頻、漫畫、小說找不到進度。
-
-</ColorCard>
-
-import AboutMiru from "../../components/AboutMiru.astro";
-
-<AboutMiru title="Brought to you by">
-  
-AGPLv3 © 2023 Miru Project. 項目地址：<a href="https://github.com/miru-project/miru-alpha">github.com/miru-project/miru-alpha</a>
-
+<AboutMiru>
+GPL-3.0 © Miru Project · <a href="https://github.com/miru-project/miru-alpha">原始碼</a>
 </AboutMiru>

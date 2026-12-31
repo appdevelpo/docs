@@ -3,7 +3,7 @@ title: Miru Alpha
 description: Get Started with Miru Alpha
 template: splash
 hero:
-  tagline: Free, Open Source  A multifunctional media entertainment application that supports video, comics, and novel expansion sources, supporting Android, Windows, and Linux.
+  tagline: A free, open source app for video, manga and novels, from sources you install as extensions. Runs on Android, Linux and Windows.
   image:
     file: ../../../assets/images/miru-leaf.svg
   actions:
@@ -13,37 +13,31 @@ hero:
       variant: primary
     - text: Development docs
       link: /docs/en/developer/
-      icon: external
+      icon: open-book
       variant: secondary
 ---
 
-import ColorCard from "@components/ColorCard.astro";
-import myImage from "@assets/images/screenshot.webp";
-
-<ColorCard title="Miru Alpha" image={myImage} description="Miru Alpha, built with a Flutter frontend and a Go backend (miru-core). Extensions are driven by the goja (JavaScript) and Scriggo (Go) engines, and functionality is being completed gradually.">
-
-🎉 With Miru's extension system, it's easy to add new sources.
-
-🦋 It utilizes the corresponding system UI design language to provide a consistent and seamless user experience.
-
-📱 It supports multiple platforms, including Android, Windows, and Linux.
-
-🌐 It supports custom extension repositories and proxies.
-
-📦 The official extension repository provides video sources that can be used without writing any extensions.
-
-📜 It uses TMDB to fetch movie and TV show information, supporting multiple languages.
-
-📚 It supports online streaming of various video, comic, and novel sources, providing a unified experience across multiple platforms.
-
-📖 It supports saving watch progress, so you don't have to worry about losing your progress in the middle of a video, comic, or novel.
-
-</ColorCard>
-
+import Screenshots from "@components/Screenshots.astro";
+import FeatureGrid from "@components/FeatureGrid.astro";
 import AboutMiru from "@components/AboutMiru.astro";
 
-<AboutMiru title="Brought to you by">
+<Screenshots alts={["Home screen on desktop", "Home on a phone", "Favorites on a phone"]}>
+Artwork shown: <a href="https://www.peppercarrot.com">Pepper&amp;Carrot</a> by David Revoy (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, cropped); <a href="https://peach.blender.org">Big Buck Bunny</a> and <a href="https://durian.blender.org">Sintel</a> © Blender Foundation (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>); book covers from <a href="https://standardebooks.org">Standard Ebooks</a>.
+</Screenshots>
 
-AGPLv3 © 2023 Miru Project. Source: <a href="https://github.com/miru-project/miru-alpha">github.com/miru-project/miru-alpha</a>
+<FeatureGrid
+  items={[
+    { icon: "video", title: "Video", text: "HLS, direct links and torrents, with quality switching, external subtitles and optional Anime4K sharpening." },
+    { icon: "manga", title: "Manga", text: "Left-to-right, right-to-left and webtoon modes." },
+    { icon: "novel", title: "Novels", text: "Paged, scrolling and two-column layouts, with adjustable fonts and themes." },
+    { icon: "library", title: "Library", text: "Search across all your sources, favorites with tags, history and resume." },
+    { icon: "download", title: "Downloads", text: "Save all three media types for offline use. HLS video is converted to MP4." },
+    { icon: "extension", title: "Extensions", text: "Written in JavaScript or Go. Add your own repositories." },
+    { icon: "tracking", title: "Tracking", text: "AniList and TMDB. Progress does not sync automatically yet." },
+    { icon: "network", title: "Network", text: "HTTP and SOCKS proxies." },
+  ]}
+/>
 
+<AboutMiru>
+GPL-3.0 © Miru Project · <a href="https://github.com/miru-project/miru-alpha">Source code</a>
 </AboutMiru>

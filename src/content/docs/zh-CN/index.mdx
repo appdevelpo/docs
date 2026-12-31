@@ -3,47 +3,41 @@ title: Miru Alpha
 description: 开始使用 Miru Alpha
 template: splash
 hero:
-  tagline: 免费、开源的  支持视频、漫画、小说扩展源的多功能媒体娱乐应用，支持 Android、Windows、Linux.
+  tagline: 免费、开源的视频、漫画与小说应用，内容来自你安装的扩展。支持 Android、Linux 和 Windows。
   image:
     file: ../../../assets/images/miru-leaf.svg
   actions:
     - text: 开始使用
-      link: /docs/download/
+      link: /docs/zh-cn/download/
       icon: right-arrow
       variant: primary
     - text: 扩展文档
-      link: /docs/developer/
-      icon: external
+      link: /docs/zh-cn/developer/
+      icon: open-book
       variant: secondary
 ---
 
-import ColorCard from "@components/ColorCard.astro";
-import myImage from "@assets/images/screenshot.webp";
+import Screenshots from "@components/Screenshots.astro";
+import FeatureGrid from "@components/FeatureGrid.astro";
+import AboutMiru from "@components/AboutMiru.astro";
 
-<ColorCard title="Miru Alpha" image={myImage} description="基于 Flutter 前端与 Go 后端（miru-core）的 Miru Alpha，扩展由 goja（JavaScript）与 Scriggo（Go）引擎驱动，功能正在逐步完善">
+<Screenshots alts={["桌面端主页", "手机端主页", "手机端收藏页"]}>
+图中作品：<a href="https://www.peppercarrot.com">Pepper&amp;Carrot</a>，作者 David Revoy（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，经裁剪）；<a href="https://peach.blender.org">Big Buck Bunny</a> 和 <a href="https://durian.blender.org">Sintel</a> © Blender Foundation（<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>）；图书封面来自 <a href="https://standardebooks.org">Standard Ebooks</a>。
+</Screenshots>
 
-🎉 利用 Miru 的扩展系统，可以轻松的添加新的源
+<FeatureGrid
+  items={[
+    { icon: "video", title: "视频", text: "支持 HLS、直链和种子，可切换清晰度、加载外挂字幕，可选 Anime4K 锐化。" },
+    { icon: "manga", title: "漫画", text: "从左到右、从右到左和条漫模式。" },
+    { icon: "novel", title: "小说", text: "分页、滚动和双栏排版，字体和主题可调。" },
+    { icon: "library", title: "书架", text: "跨源搜索、带标签的收藏、历史记录和继续观看。" },
+    { icon: "download", title: "下载", text: "三类内容都可离线观看，HLS 视频会转换为 MP4。" },
+    { icon: "extension", title: "扩展", text: "可用 JavaScript 或 Go 编写，并可添加自定义仓库。" },
+    { icon: "tracking", title: "追踪", text: "AniList 和 TMDB，暂不支持自动同步进度。" },
+    { icon: "network", title: "网络", text: "支持 HTTP 和 SOCKS 代理。" },
+  ]}
+/>
 
-🦋 使用对应系统 UI 设计语言，让你的体验更加统一，不割裂
-
-📱 支持多平台，包括 Android、Windows、Linux。
-
-🌐 支持自定义扩展仓库与代理。
-
-📦 官方扩展仓库提供视频源，无需编写任何扩展即可使用。
-
-📜 使用 TMDB 获取影视信息，支持多语言。
-
-📚 支持在线观看多种视频、漫画、小说源，实现多平台的统一。
-
-📖 支持保存观看进度，不在担心看到一半的视频、漫画、小说找不到进度。
-
-</ColorCard>
-
-import AboutMiru from "../../../components/AboutMiru.astro";
-
-<AboutMiru title="Brought to you by">
-  
-AGPLv3 © 2026 Miru Project. 项目地址：<a href="https://github.com/miru-project/miru-alpha">github.com/miru-project/miru-alpha</a>
-
+<AboutMiru>
+GPL-3.0 © Miru Project · <a href="https://github.com/miru-project/miru-alpha">源代码</a>
 </AboutMiru>
