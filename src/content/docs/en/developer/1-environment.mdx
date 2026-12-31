@@ -25,7 +25,7 @@ Go extensions are compiled and run by the [Scriggo](https://github.com/open2b/sc
 
 ### Toolchain
 
-- Install [Go](https://go.dev/dl/) (1.22+ recommended).
+- Install [Go](https://go.dev/dl/) (1.27.4 or newer, the version miru-core requires).
 - Use [VSCode](https://code.visualstudio.com/) or [GoLand](https://www.jetbrains.com/go/) with the official Go plugin for completion and hints.
 - Pull in the official SDK:
 
@@ -35,17 +35,20 @@ go get github.com/miru-project/miru-core/pkg/extension/golang/sdk
 
 ### Local Verification
 
-Place your extension in the `miru-core` Go extensions directory and drive its entry points (`Search` / `Latest` / `Detail` / `Watch` / `Mirror`) with the repo's own tests to confirm the wiring:
+The [appdevelpo/repo](https://github.com/appdevelpo/repo) repository has a ready-made test bench in `plug/`. It runs every entry point of your extension twice, as native Go and through Scriggo, and prints the results as JSON:
 
 ```bash
-go test ./pkg/extension/golang/extensions/example/...
+git clone --recurse-submodules https://github.com/appdevelpo/repo.git
+cd repo/plug
+# put your extension here as <package>.go, declared as `package plug`
+go test -v .
 ```
 
 ### Backend and Frontend
 
 A full Miru Alpha deployment has two parts:
 
-- Backend **miru-core** (Go): runs extensions, performs network requests, and proxies media. Run it locally with `make run` / `go run ./cmd`.
+- Backend **miru-core** (Go): runs extensions, performs network requests, and proxies media. Run it locally with `go run . -config config.json`.
 - Frontend **Flutter App**: the UI and player, in the [miru-alpha](https://github.com/miru-project/miru-alpha) repository.
 
 It is recommended to clone both repos for end-to-end testing.

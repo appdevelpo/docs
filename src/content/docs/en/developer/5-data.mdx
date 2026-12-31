@@ -24,7 +24,7 @@ The core V1 vs V2 difference is in `watch`: V1's `watch()` **returns the final p
 latest(page: number)
 
 // Search
-search(kw: string, page: number, filter?: string)
+search(kw: string, page: number, filter: { [key: string]: string[] } | null)
 
 // Get Details
 detail(url: string)
@@ -50,7 +50,7 @@ load(){}
 
 ```go
 func Latest(pkg string, page int) ([]sdk.ExtensionListItem, error)
-func Search(pkg string, kw string, page int, filter string) ([]sdk.ExtensionListItem, error)
+func Search(pkg string, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListItem, error)
 func Detail(pkg, url string) (*sdk.ExtensionDetail, error)
 func Watch(pkg, url string) (*sdk.ExtensionWatch, error)
 func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error)
@@ -117,12 +117,12 @@ export interface Detail {
   title: string;
   cover: string;
   desc?: string;
-  description?: string;
+  tags?: string[];
   headers?: { [key: string]: string };
-  chapters?: Chapter[];
+  episodes?: EpisodeGroup[];
 }
 
-export interface Chapter {
+export interface EpisodeGroup {
   title: string;
   urls: {
     name: string;
@@ -142,11 +142,18 @@ type ExtensionDetail struct {
 	Description string                  `json:"description,omitempty"`
 	Chapters    []ExtensionEpisodeGroup `json:"chapters,omitempty"`
 	Headers     map[string]string       `json:"headers,omitempty"`
+	Tags        []string                `json:"tags,omitempty"`
 }
 
 type ExtensionEpisodeGroup struct {
-	Title string   `json:"title"`
-	URLs  []string `json:"urls,omitempty"`
+	Title    string             `json:"title"`
+	Episodes []ExtensionEpisode `json:"episodes,omitempty"`
+	URLs     []string           `json:"urls,omitempty"` // older form, without episode names
+}
+
+type ExtensionEpisode struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
 }
 ```
 
@@ -158,18 +165,21 @@ type ExtensionEpisodeGroup struct {
   "title": "One Piece",
   "cover": "https://example.com/covers/one-piece.jpg",
   "desc": "Gol D. Roger was known as the Pirate King...",
-  "chapters": [
+  "tags": ["Action", "Adventure"],
+  "episodes": [
     {
       "title": "East Blue",
-      "urls": ["https://example.com/one-piece/ep/1", "..."]
+      "urls": [{ "name": "Episode 1", "url": "https://example.com/one-piece/ep/1" }]
     },
     {
       "title": "Alabasta",
-      "urls": ["https://example.com/one-piece/ep/62", "..."]
+      "urls": [{ "name": "Episode 62", "url": "https://example.com/one-piece/ep/62" }]
     }
   ]
 }
 ```
+
+This is the JavaScript shape. In Go the same list goes in `Chapters`, with each episode in `Episodes`.
 
 ### Watch — returned by `watch` (V2 mirror list)
 
@@ -247,12 +257,6 @@ export interface BangumiWatch {
   headers?: { [key: string]: string };
   audioTrack?: string;
   subtitles?: { language?: string; title: string; url: string }[];
-  tlsConfig?: {
-    profile: string;
-    userAgent?: string;
-    disableRedirect?: boolean;
-    insecureSkipVerify?: boolean;
-  };
 }
 ```
 
@@ -267,6 +271,7 @@ type ExtensionBangumiWatchMirror struct {
 	Subtitles  []ExtensionBangumiWatchMirrorSubtitle `json:"subtitles,omitempty"`
 	AudioTrack string                                `json:"audioTrack,omitempty"`
 	TLSConfig  *TLSConfig                            `json:"tlsConfig,omitempty"`
+	Playlists  map[string]string                     `json:"-"` // decoded HLS playlists, keyed by URL
 }
 
 type ExtensionBangumiWatchMirrorSubtitle struct {
@@ -309,7 +314,7 @@ type TLSConfig struct {
 ```
 
 :::note
-When `tlsConfig` is set, the backend rewrites every URL (main + subtitles) into a localhost proxy URL like `http://127.0.0.1:3000/proxy/video.m3u8?__u=<encoded>`. Extension authors always return **raw upstream URLs** — never pre-proxied URLs.
+Always return **raw upstream URLs**. The backend proxies every mirror URL and sends its `headers`. `tlsConfig` (fetch with a browser TLS fingerprint) and `Playlists` are available to Go extensions only.
 :::
 
 For torrent/magnet content types, the URL carries the raw `.torrent` link or `magnet:` URI. Torrent resolution is handled by the frontend or a separate backend endpoint.
@@ -389,14 +394,19 @@ type ExtensionFikushonWatchMirror struct {
 }
 ```
 
-### AllMirror — returned by `watch` (`@type all`)
+### AllMirror — for `@type all`
 
 <Tabs syncKey="lang">
 <TabItem label="JavaScript">
 
 ```javascript
-// Only used for @type all extensions.
-// One of manga / fikushon / bangumi will be populated.
+// Returned by mirror() in @type all extensions; watch() still returns WatchList.
+// Only one of the three is set.
+export interface AllMirror {
+  manga?: MangaWatch;
+  fikushon?: FikushonWatch;
+  bangumi?: BangumiWatch;
+}
 ```
 
 </TabItem>

@@ -30,6 +30,7 @@ For both JS and Go extensions, the file must start with a metadata block wrapped
 // @type         bangumi
 // @webSite      https://example.com/
 // @apiVersion   2
+// @nsfw         false
 // ==/MiruExtension==
 ```
 
@@ -37,13 +38,14 @@ For both JS and Go extensions, the file must start with a metadata block wrapped
 Required fields: `@name`, `@version`, `@package`, `@webSite`, `@type`, `@apiVersion`.
 - `@package` **must** match the extension file name (without the `.js` / `.go` suffix).
 - `@type` sets the content type: `bangumi` (animation), `manga` (comics), `fikushon` (novel), or `all` (all three).
-- `@apiVersion`: set JS extensions to `2` to use the new API (recommended); Go extensions default to V2 and may omit it.
-- `@license`, `@lang`, `@icon`, `@description`, `@tags` are optional.
+- `@type` accepts only those four values; anything else fails to load.
+- `@apiVersion`: JS extensions must set `2` to use the new API. If it is missing or has any other value, the extension runs as V1. Go extensions are always V2 and may omit it.
+- `@license`, `@lang`, `@icon`, `@description`, `@tags` (comma-separated) and `@nsfw` (`true` / `false`) are optional.
 :::
 
 ## Choose a Runtime
 
-Once the metadata is in place, pick the guide for your language. Each contains the full entry points, request/cache APIs, and a runnable example:
+Once the metadata is in place, pick the guide for your language. Each contains the full entry points, request and settings APIs, and a runnable example:
 
 - **JavaScript**: [JavaScript Extensions V2 (goja)](/docs/en/developer/js/1-get-started/) (recommended); for the old style see [JavaScript Extensions V1 (legacy)](/docs/en/developer/js/2-legacy-v1/).
 - **Go**: [Go Extensions (Scriggo)](/docs/en/developer/go/1-get-started/)

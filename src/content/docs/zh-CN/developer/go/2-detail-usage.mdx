@@ -12,20 +12,20 @@ description: Go 扩展的 sdk 用法、返回类型、完整示例与 Scriggo �
 | 类型 | 用途 |
 | :- | :- |
 | `sdk.ExtensionListItem` | 列表项：`Title` / `URL` / `Cover` / `Update` / `Image` / `Type` / `Headers` |
-| `sdk.ExtensionDetail` | 详情：`Title` / `URL` / `Cover` / `Desc` / `Description` / `Chapters []ExtensionEpisodeGroup` / `Headers`（`Desc` 与 `Description` 二选一即可） |
-| `sdk.ExtensionEpisodeGroup` | 详情内的章节分组：`Title` + `URLs []string` |
+| `sdk.ExtensionDetail` | 详情：`Title` / `URL` / `Cover` / `Desc` / `Description` / `Chapters []ExtensionEpisodeGroup` / `Headers` / `Tags []string`（`Desc` 与 `Description` 二选一即可；`Tags` 在详情页显示为标签） |
+| `sdk.ExtensionEpisodeGroup` | 详情内的章节分组：`Title` + `Episodes []ExtensionEpisode`（`Name` / `URL`）。旧的 `URLs []string` 仍可用，但没有剧集名称 |
 | `sdk.ExtensionWatch` | `Watch` 通用返回：分组镜像列表 `Groups []ExtensionMirrorGroup` |
 | `sdk.ExtensionMirrorGroup` / `sdk.ExtensionMirror` | 镜像分组 / 单个镜像：`Name` / `URL` / `Headers` |
 | `sdk.ExtensionAllMirror` | `@type all` 的 `Watch` 返回：`Manga` / `Fikushon` / `Bangumi` 三个成员 |
 | `sdk.ExtensionMangaWatchMirror` | 漫画：`URLs []string` + `Headers` |
 | `sdk.ExtensionFikushonWatchMirror` | 小说：`Content []string` + `Title` + `Subtitle` |
-| `sdk.ExtensionBangumiWatchMirror` | 动画：`Type`（hls/mp4/torrent/magnet）/ `URL` / `Subtitles` / `Headers` / `AudioTrack` / `TLSConfig` |
-| `sdk.ExtensionBangumiWatchMirrorSubtitle` | 字幕：`Language` / `Title` / `URL` |
+| `sdk.ExtensionBangumiWatchMirror` | 动画：`Type`（hls/mp4/torrent/magnet）/ `URL` / `Subtitles` / `Headers` / `AudioTrack` / `TLSConfig` / `Playlists` |
+| `sdk.ExtensionBangumiWatchMirrorSubtitle` | 字幕：`Language`（`*string`，可省略）/ `Title` / `URL` |
 | `sdk.TLSConfig` | 浏览器指纹请求配置：`Profile` / `UserAgent` / `DisableRedirect` / `InsecureSkipVerify` |
 
-内容类型常量：`sdk.HLS`、`sdk.MP4`、`sdk.Magnet`（注意没有 `sdk.Torrent` 常量——torrent 的内容类型字符串是 `"torrent"`，URL 直接携带原始 `.torrent` 链接或 `magnet:` URI）。
+内容类型常量：`sdk.HLS`、`sdk.MP4`、`sdk.Torrent`、`sdk.Magnet`。
 
-## 网络请求与缓存
+## 网络请求
 
 ```go
 // 发起 HTTP 请求，返回 响应体 / 状态码 / 错误信息
@@ -36,13 +36,13 @@ body, status, errStr := sdk.Fetch("https://example.com/api", "GET", map[string]s
 // 浏览器指纹（tls-client）请求，绕过 Cloudflare 等
 body, _, _ = sdk.Fetch(url, "GET", headers, "", &sdk.TLSConfig{Profile: "chrome_133"})
 
-// 将镜像结构体设置 `TLSConfig`，后端自动改写所有 URL 为代理地址。
-// Torrent / Magnet URL 不需要 TLS 指纹伪装，直接返回原始链接即可。
-
-// 跨函数保存状态（每个请求都会重新编译运行一个 Scriggo VM）
-sdk.SaveCache("key", value)
-v, ok := sdk.GetCache("key")
+// 用浏览器打开页面，适用于必须执行 JavaScript 才能通过验证的网站
+page := sdk.OpenWebView(url, "GET", nil, "")
+if page.Err != "" { /* ... */ }
+html := page.Body
 ```
+
+成功时 `errStr` 为空。HTTP 4xx 与 5xx 响应也会设置 `errStr`（如 `"HTTP 404 Not Found"`），此时 `body` 与 `status` 仍为服务器返回的内容。`status` 为 0 表示没有收到响应。
 
 ## TLS 指纹伪装与代理
 
@@ -62,7 +62,7 @@ Go 的 `net/http` 会产生一个独特的 TLS 指纹，Cloudflare 和其他 CDN
 
 | 场景 | 用途 | 运作方式 |
 | :-- | :-- | :-- |
-| **设置在镜像上**（`ExtensionBangumiWatchMirror.TLSConfig`） | 代理视频播放流 | 后端将镜像中**所有** URL（主 URL + 字幕 URL）改写为 localhost 代理 URL。Flutter 播放器通过后端获取，后端使用 tls-client 连接上游。 |
+| **设置在镜像上**（`ExtensionBangumiWatchMirror.TLSConfig`） | 以浏览器指纹播放视频流 | 后端本来就会代理每个镜像（主 URL 与字幕 URL），并携带镜像的 `Headers`。设置 `TLSConfig.Profile` 后，这些请求会改用 tls-client。 |
 | **搭配 `sdk.Fetch`** | 在 `Detail()` / `Search()` 中发起 HTTP 请求 | 后端执行一次带有指定 TLS 指纹的服务器端请求，直接将响应体返回给你的代码。 |
 
 :::caution[镜像内的所有 URL 都是原始未代理的]
@@ -73,8 +73,7 @@ Go 的 `net/http` 会产生一个独特的 TLS 指纹，Cloudflare 和其他 CDN
 
 ### 代理 URL 的运作方式
 
-当后端改写 URL（通过镜像上的 `TLSConfig`）时，它会产生一个
-主机相对的代理 URL，例如：
+后端会把每个镜像 URL 改写为 localhost 代理 URL，例如：
 
 ```
 http://127.0.0.1:3000/proxy/video.m3u8?__u=<base64-encoded-raw-url>&__h=<base64-encoded-headers>
@@ -82,7 +81,7 @@ http://127.0.0.1:3000/proxy/video.m3u8?__u=<base64-encoded-raw-url>&__h=<base64-
 
 Flutter 视频播放器请求这个 localhost URL。后端：
 1. 从查询参数解码原始 URL 和 headers
-2. 使用带有指定指纹的 tls-client 抓取上游资源
+2. 携带镜像的 headers 抓取上游资源；若配置了指纹则使用 tls-client
 3. 将响应流式传回播放器
 
 这意味着 Flutter 客户端**永远不会**直接与上游 CDN 通信——所有 TLS 指纹伪装、CORS
@@ -92,7 +91,7 @@ Flutter 视频播放器请求这个 localhost URL。后端：
 
 - **Torrent / Magnet URL**：对于 `type: "torrent"` 或 `type: "magnet"`，
   URL 承载的是原始 `.torrent` 链接或 `magnet:` URI。**不要**在这些镜像上设置
-  `TLSConfig`——Torrent 解析由前端或后端独立端点处理，而非镜像代理。
+  `TLSConfig`——Torrent 由后端自行解析，不经过镜像代理。
 
 ## 在 Scriggo 中使用 sdk 包（实战）
 
@@ -101,32 +100,34 @@ Flutter 视频播放器请求这个 localhost URL。后端：
 ### Fetch + TLSConfig（详情页抓取）
 
 ```go
-import sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+import (
+    "fmt"
+
+    sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+)
 
 func Detail(pkg, url string) (*sdk.ExtensionDetail, error) {
-    // 普通请求：body 为响应体字符串，status 为状态码，errStr 为错误信息
-    body, status, errStr := sdk.Fetch(url, "GET", map[string]string{
-        "User-Agent": "Mozilla/5.0",
-        "Referer":    "https://example.com/",
-    }, "", nil)
+    headers := map[string]string{"Referer": "https://example.com/"}
+
+    // 普通请求
+    body, status, errStr := sdk.Fetch(url, "GET", headers, "", nil)
+    if status == 403 {
+        // 被拦截：改用浏览器指纹重试
+        body, status, errStr = sdk.Fetch(url, "GET", headers, "", &sdk.TLSConfig{Profile: "chrome_133"})
+    }
     if errStr != "" {
         return nil, fmt.Errorf("fetch failed (status %d): %s", status, errStr)
     }
 
-    // 需要绕过 Cloudflare / 指纹校验时，加 TLSConfig
-    body, _, _ = sdk.Fetch(url, "GET", headers, "", &sdk.TLSConfig{
-        Profile:           "chrome_133",
-        InsecureSkipVerify: true,
-    })
-
-    // 防盗链/跨域的媒体地址：直接使用 URL（带 TLSConfig 的镜像会自动代理）
-
     return &sdk.ExtensionDetail{
-        Title:   "示例",
-        Cover:   "https://example.com/cover.jpg",
-        Desc:    body,
+        Title: "示例",
+        Cover: "https://example.com/cover.jpg",
+        Desc:  body, // 实际应解析出简介
+        Tags:  []string{"Action", "Drama"},
         Chapters: []sdk.ExtensionEpisodeGroup{
-            {Title: "第 1 话", URLs: []string{"https://cdn.example.com/a.m3u8"}},
+            {Title: "第 1 季", Episodes: []sdk.ExtensionEpisode{
+                {Name: "第 1 话", URL: "https://example.com/ep/1"},
+            }},
         },
     }, nil
 }
@@ -134,33 +135,24 @@ func Detail(pkg, url string) (*sdk.ExtensionDetail, error) {
 
 ### Torrent / Magnet 镜像（原始 URL 直接返回）
 
-Torrent 或 magnet 内容时，扩展只需返回原始 `.torrent` 链接或 `magnet:` URI，无需解析——前端会自行处理。
+Torrent 或 magnet 内容时，扩展只需返回原始 `.torrent` 链接或 `magnet:` URI，后端会将其解析为文件列表供播放器使用。
 
 ```go
 func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error) {
-    // Torrent 文件地址——直接返回
-    return &sdk.ExtensionBangumiWatchMirror{
-        Type: sdk.HLS, // 或原始字符串 "torrent" / "magnet"
-        URL:  "https://example.com/files/ep1.torrent",
-    }, nil
-
-    // Magnet 链接
-    return &sdk.ExtensionBangumiWatchMirror{
-        Type: sdk.Magnet,
-        URL:  "magnet:?xt=urn:btih:abc123def456&dn=One+Piece+EP1",
-    }, nil
+    if strings.HasPrefix(url, "magnet:") {
+        return &sdk.ExtensionBangumiWatchMirror{Type: sdk.Magnet, URL: url}, nil // magnet:?xt=urn:btih:...
+    }
+    return &sdk.ExtensionBangumiWatchMirror{Type: sdk.Torrent, URL: url}, nil // https://example.com/files/ep1.torrent
 }
 ```
 
+### 在 Mirror 上设置 TLSConfig（以 TLS 指纹播放）
 
-
-### 在 Mirror 上设置 TLSConfig（自动代理 + TLS 指纹）
-
-对于需要 TLS 指纹伪装的 HLS/MP4 流（如 Cloudflare 前置的 CDN），在镜像结构体上设置 `TLSConfig`。后端会自动将所有 URL 改写为代理 URL：
+对于需要 TLS 指纹伪装的 HLS/MP4 流（如 Cloudflare 前置的 CDN），在镜像结构体上设置 `TLSConfig`：
 
 ```go
 func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error) {
-    // 后端会用 chrome_133 指纹自动代理此 URL
+    lang := "en" // Language 的类型是 *string
     return &sdk.ExtensionBangumiWatchMirror{
         Type: sdk.HLS,
         URL:  "https://cdn.example.com/video.m3u8",
@@ -168,36 +160,108 @@ func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error) {
             "Referer": "https://example.com/",
         },
         TLSConfig: &sdk.TLSConfig{
-            Profile: "chrome_133", // 后端自动改写所有 URL 为 /proxy/ 路径
+            Profile: "chrome_133",
         },
         Subtitles: []sdk.ExtensionBangumiWatchMirrorSubtitle{
-            {Language: "en", Title: "English", URL: "https://cdn.example.com/subs/en.vtt"},
+            {Language: &lang, Title: "English", URL: "https://cdn.example.com/subs/en.vtt"},
         },
     }, nil
 }
 ```
 
 Flutter 客户端收到的代理 URL 形如 `http://127.0.0.1:3000/proxy/video.m3u8?__u=<encoded>`，视频播放器只与 localhost 通信——所有代理和 TLS 指纹伪装由后端处理。
-### SaveCache / GetCache（跨函数保存状态）
+### Playlists（提供解码后的 HLS 播放列表）
+
+有些网站会对 `.m3u8` 编码或加密，播放器无法直接读取。你可以在 `Mirror` 中解码，并把文本放进 `Playlists`，以播放列表的绝对 URL 为键。播放器请求该 URL 时，后端会返回这段文本；密钥与分片仍照常抓取。
 
 ```go
-func Search(pkg, kw string, page int, filter string) ([]sdk.ExtensionListItem, error) {
-    token, ok := sdk.GetCache("token")
-    if !ok {
-        // 首次请求登录拿 token，存起来供后续调用复用
-        body, _, _ := sdk.Fetch("https://example.com/login", "POST", nil, "", nil)
+return &sdk.ExtensionBangumiWatchMirror{
+    Type:      sdk.HLS,
+    URL:       playlistURL,
+    Playlists: map[string]string{playlistURL: decoded}, // 必须以 #EXTM3U 开头
+}, nil
+```
+
+## 跨调用保存状态
+
+每次调用都在全新的 Scriggo VM 中运行，但宿主会在每次调用后保存你的**包级变量**，并在下次调用前恢复。token、cookie、解析结果等都可以放在包级变量里。这取代了已被移除的 `sdk.SaveCache` / `sdk.GetCache`。
+
+```go
+import (
+    "fmt"
+    "net/url"
+
+    sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+)
+
+var token string // 包级变量：跨调用保留
+
+func Search(pkg, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListItem, error) {
+    if token == "" {
+        body, _, errStr := sdk.Fetch("https://example.com/login", "POST", nil, "", nil)
+        if errStr != "" {
+            return nil, fmt.Errorf("login: %s", errStr)
+        }
         token = body // 实际应解析出 token
-        sdk.SaveCache("token", token)
     }
-    body, _, _ := sdk.Fetch("https://example.com/search?kw="+kw, "GET",
+    _, _, errStr := sdk.Fetch("https://example.com/search?kw="+url.QueryEscape(kw), "GET",
         map[string]string{"Authorization": token}, "", nil)
-    // ...解析 body 为 []sdk.ExtensionListItem
-    return nil, nil
+    if errStr != "" {
+        return nil, fmt.Errorf("search: %s", errStr)
+    }
+    return nil, nil // 实际应解析响应体
 }
 ```
 
-:::tip
-Scriggo VM 每次调用入口函数都会重新编译运行，函数内局部变量不会跨调用保留；需要复用的数据（token、cookie 等）一律用 `sdk.SaveCache` / `sdk.GetCache`（值为 `string`）保存。
+注意事项：
+
+- 状态只存在于内存中，应用重启或扩展文件改动后就会丢失；需要永久保存的内容请使用[设置](/docs/developer/go/sdk-api-reference/)。
+- 由函数调用初始化的变量必须写明类型：写成 `var seen map[string]bool = load()`，而不是 `var seen = load()`。
+- 函数与 channel 不会保留。
+- 对包级变量的嵌套字段赋值（`cfg.Nested.Flag = true`）在 Scriggo 中不会生效，请改为对整个内层结构体赋值。
+- 调用返回错误时状态仍会保存；调用 panic 时则不会。
+
+## 字节辅助函数
+
+用于解码大量数据的编译版循环。每个函数都返回新的切片，不会修改输入。何时需要使用，见 [Scriggo 运行](/docs/zh-cn/developer/go/4-running-scriggo/) 的「性能优化」。
+
+| 函数 | 结果 |
+| :- | :- |
+| `KeyBytes(op string, data, key []byte) ([]byte, error)` | `data[i] op key[i%len(key)]`，对 256 取模 |
+| `MapBytes(data []byte, table [256]byte) []byte` | 每个字节 `b` 换成 `table[b]` |
+| `ReverseBytes(data []byte) []byte` | 反转后的字节 |
+
+`op` 可以是 `xor` `add` `sub` `mul` `and` `or` `rotl` `rotr`。`rotl` 和 `rotr` 按密钥字节对 8 取模的位数循环移位。密钥为空或 `op` 未知时返回错误。
+
+```go
+import (
+    "encoding/base64"
+
+    sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+)
+
+func decode(s, alphabet string, key []byte) ([]byte, error) {
+    b, err := base64.NewEncoding(alphabet).DecodeString(s)
+    if err != nil {
+        return nil, err
+    }
+    b, err = sdk.KeyBytes("sub", b, key) // b[i] - key[i%len(key)]
+    if err != nil {
+        return nil, err
+    }
+    var table [256]byte // 每个可能字节的运算结果
+    for i := 0; i < 256; i++ {
+        c := byte(i) ^ 0x5A
+        table[i] = c<<3 | c>>5
+    }
+    return sdk.ReverseBytes(sdk.MapBytes(b, table)), nil
+}
+```
+
+依赖前一个结果的运算（例如滚动密钥）不适用这些函数，仍需使用循环。
+
+:::caution
+在这些函数加入之前发布的 Miru 版本，无法编译使用它们的扩展。
 :::
 
 ## 完整示例
@@ -219,7 +283,7 @@ package example
 
 import sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
 
-func Search(pkg, kw string, page int, filter string) ([]sdk.ExtensionListItem, error) {
+func Search(pkg, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListItem, error) {
     return []sdk.ExtensionListItem{
         {Title: "示例 1", URL: "https://example.com/1", Cover: "https://example.com/1.jpg", Type: "manga"},
     }, nil
@@ -261,7 +325,7 @@ Miru 的 Go 扩展由 [Scriggo](https://scriggo.com/limitations) 引擎编译运
 - **方法声明（method declarations）**：无法为类型定义方法，只能写包级函数。
 - **接口类型定义（interface types）**：不能 `type X interface { ... }` 自行定义接口。
 - **`for range` 中赋值给非变量**：例如 `for i, (&s).field = range ...` 不被支持。
-- **导入 `unsafe` / `runtime` 包**：Scriggo 中无法 `import "unsafe"` 或 `import "runtime"`。
+- **导入 `unsafe` 包**：Scriggo 中无法 `import "unsafe"`。
 - **带标签的 `continue` / `break`**：不支持 `label:` 形式的跳转。
 - **未导入就编译非 main 包**：一个扩展文件通常是一个独立的包，无法直接 `import` 并编译另一个扩展包。
 
@@ -293,8 +357,8 @@ Miru 的 Go 扩展由 [Scriggo](https://scriggo.com/limitations) 引擎编译运
 - **只用包级函数与结构体**：不要尝试定义方法或接口类型；把逻辑写成普通 `func`。
 - **避免依赖 `reflect` / `fmt %T`**：读取返回结构时直接用 SDK 提供的类型，不要用反射去识别自定义类型。
 - **控制单文件复杂度**：不要在一个函数里塞入巨量常量、类型或闭包，必要时拆分成多个入口函数。
-- **不要依赖 `unsafe` / `runtime`**：网络与代理能力请统一走 `sdk.Fetch` / 镜像上的 `TLSConfig`，而非底层包。
-- **状态用 `sdk.SaveCache` 而非全局变量**：每个请求都会重新编译运行一个 Scriggo VM，包级全局变量不会在多次调用间保留。
+- **不要依赖 `unsafe`**：网络能力请统一走 `sdk.Fetch` / 镜像上的 `TLSConfig`，而非底层包。
+- **状态放在包级变量中**：见[跨调用保存状态](#跨调用保存状态)。
 
 ## 可导入的包
 
@@ -304,12 +368,12 @@ Scriggo 扩展只能 `import` **miru-core 后端已经使用并导出**在 [`pkg
 
 - 标准库：`fmt`、`strings`、`strconv`、`regexp`、`encoding/json`、`encoding/xml`、`encoding/base64`、`net/http`、`net/url`、`crypto/*`、`math`、`time`、`io`、`os`、`sync`、`reflect`、`sort`、`context`、`bufio`、`bytes`、`path/filepath`、`html`、`image` 等（完整列表以源码为准）。
 - 内置的 miru 包：
-  - `github.com/miru-project/miru-core/pkg/extension/golang/sdk` —— 扩展开发 SDK（请求、缓存等）。
+  - `github.com/miru-project/miru-core/pkg/extension/golang/sdk` —— 扩展开发 SDK（请求、筛选、设置等）。
   - `github.com/miru-project/miru-core/pkg/extension/golang/runtime` —— 运行时辅助。
-- miru-core 已依赖的第三方包：`github.com/bogdanfinn/tls-client`（浏览器指纹请求）、`github.com/PuerkitoBio/goquery`（HTML 解析）、`structs` 等。
+- miru-core 已依赖的第三方包：`github.com/bogdanfinn/tls-client`（浏览器指纹请求）、`github.com/PuerkitoBio/goquery`（HTML 解析）、`github.com/klauspost/compress/zstd`（zstd 解压）。
 
 :::note
-**不能在扩展里随意引入任意第三方包**。例如 `import "github.com/some/random/pkg"` 会因为该包不属于 miru-core 后端、未在 `packages.go` 导出而编译失败；`unsafe` / `runtime` 也在 Scriggo 限制之列（见上文）。
+**不能在扩展里随意引入任意第三方包**。例如 `import "github.com/some/random/pkg"` 会因为该包不属于 miru-core 后端、未在 `packages.go` 导出而编译失败；`unsafe` 以及 `slices` 等仅含泛型函数的包同样不可用。
 
 如果你确实需要某个尚未导出的包，请到 [miru-core 仓库](https://github.com/miru-project/miru-core) **新建一个 Issue** 说明需求（包名、用途、为什么 SDK 现有能力做不到），由维护者评估后将其加入 miru-core 的依赖并在 `packages.go` 中导出。
 :::

@@ -25,7 +25,7 @@ Go 插件通過 [Scriggo](https://github.com/open2b/scriggo) 引擎編譯運行�
 
 ### 工具鏈
 
-- 安裝 [Go](https://go.dev/dl/)（建議 1.22+）。
+- 安裝 [Go](https://go.dev/dl/)（1.27.4 或更高，miru-core 的最低要求）。
 - 推薦使用 [VSCode](https://code.visualstudio.com/) 或 [GoLand](https://www.jetbrains.com/go/) 編輯，並安裝 Go 官方插件獲得語法提示。
 - 引入官方 SDK：
 
@@ -35,17 +35,20 @@ go get github.com/miru-project/miru-core/pkg/extension/golang/sdk
 
 ### 本地驗證
 
-可以把插件放到 `miru-core` 的 Go 插件目錄下，用倉庫自帶的測試驅動入口函數（`Search` / `Latest` / `Detail` / `Watch` / `Mirror`）來確認接線是否正確：
+[appdevelpo/repo](https://github.com/appdevelpo/repo) 倉庫的 `plug/` 目錄提供了現成的測試環境。它會把插件的每個入口函數各運行兩次（原生 Go 與 Scriggo），並以 JSON 輸出結果：
 
 ```bash
-go test ./pkg/extension/golang/extensions/example/...
+git clone --recurse-submodules https://github.com/appdevelpo/repo.git
+cd repo/plug
+# 把插件以 <包名>.go 放在這裏，並聲明為 `package plug`
+go test -v .
 ```
 
 ### 後端與前端
 
 完整的 Miru Alpha 由兩部分組成：
 
-- 後端 **miru-core**（Go）：負責運行插件、網絡請求與代理，本地可用 `make run` / `go run ./cmd` 啟動。
+- 後端 **miru-core**（Go）：負責運行插件、網絡請求與代理，本地可用 `go run . -config config.json` 啟動。
 - 前端 **Flutter App**：負責界面與播放，倉庫位於 [miru-alpha](https://github.com/miru-project/miru-alpha)。
 
 建議同時克隆後端與前端倉庫以便聯調。

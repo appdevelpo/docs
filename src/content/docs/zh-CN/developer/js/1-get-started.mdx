@@ -22,7 +22,7 @@ Miru Alpha 的 JavaScript 扩展由纯 Go 实现的 [goja](https://github.com/do
 ```javascript
 // V2：直接在模块顶层声明这些函数，无需类
 var latest = (page) => { /* 最近更新 */ };
-var search = (kw, page, filter) => { /* 搜索（filter 为可选筛选项） */ };
+var search = (kw, page, filter) => { /* 搜索（filter 为已选的筛选项，未选时为 null） */ };
 var detail = (url) => { /* 详情 */ };
 var watch = (url) => { /* 返回镜像列表 */ };
 var mirror = (url) => { /* 解析最终播放地址 */ };
@@ -35,7 +35,7 @@ async function load() { /* 扩展加载时执行一次 */ }
 宿主按固定签名调用这些函数：`latest(page)`、`search(kw, page, filter)`、`detail(url)`、`watch(url)`、`mirror(url)`、`createFilter(filter)`。未实现的函数默认 `throw new Error("not implement ...")`，不影响其它函数；只有被实际调用时才会报错。
 :::
 
-## 请求与缓存
+## 请求
 
 请求通过全局 `Miru` 对象发起：
 
@@ -44,14 +44,66 @@ async function load() { /* 扩展加载时执行一次 */ }
 const json = await Miru.request("/api/list?page=1");
 // rawRequest：使用完整地址，不会自动以 @webSite 拼接
 const html = await Miru.rawRequest("https://example.com/page");
-
-// 跨调用保存状态（goja VM 每次执行后都会销毁，状态必须走缓存）。值一律以字符串存储
-Miru.saveCache("token", "abc123");
-const token = Miru.getCache("token");
+// 选项：method、headers、data（对象或字符串）、timeout
+await Miru.request("/api/search", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  data: { kw: "naruto" },
+});
+// openWebView：用浏览器打开页面，适用于必须执行 JavaScript 才能通过验证的网站
+const page = await Miru.openWebView("https://example.com/"); // { status, headers, data, identity }
 
 // Miru 上还暴露了扩展自身的元信息
 Miru.pkg; Miru.name; Miru.website;
 ```
+
+`Miru.request` 与 `Miru.rawRequest` 在 HTTP 4xx / 5xx 或连接失败时会抛出错误。错误对象带有 `name`（`HttpError` 或 `NetworkError`）、`status`（没有响应时为 0）、`url`、`body` 与 `headers`：
+
+```javascript
+try {
+  await Miru.request("/api/item/1");
+} catch (e) {
+  if (e.status !== 404) throw e; // 这里允许条目不存在
+}
+```
+
+也可以使用标准的 `fetch`、`Headers`、`Request`、`Response` 与 `AbortController`。与浏览器一致，`fetch` 遇到 4xx / 5xx 不会抛出错误，请检查 `res.ok`。不支持流式响应体。
+
+## 跨调用保存状态
+
+goja VM 每次调用后都会销毁，但宿主会保存全局状态，并在下次调用前恢复。这取代了已被移除的 `Miru.saveCache` / `Miru.getCache`。
+
+```javascript
+var token = ""; // 顶层 var：跨调用保留
+
+var latest = async (page) => {
+  if (!token) token = (await Miru.request("/login", { method: "POST" })).token;
+  // ...
+};
+```
+
+- 请使用顶层 `var` 或 `globalThis.x`。顶层 `let` 与 `const` 每次调用都会重新初始化。
+- 状态只存在于内存中，应用重启或扩展文件改动后就会丢失。需要永久保存的内容请使用 `registerSetting` / `getSetting` / `setSetting`。
+
+## 搜索筛选
+
+`createFilter` 描述筛选项。`search` 收到的已选值为 `{ key: [值] }`，未选择时为 `null`：
+
+```javascript
+var createFilter = () => ({
+  sort: { title: "排序", default: "new", options: { new: "最新", hot: "热门" } },
+  genre: { title: "类型", max: 3, options: { action: "动作", drama: "剧情" } }, // max 大于 1：多选
+  author: { title: "作者", hint: "作者名称" }, // 没有 options 但有 hint：文本输入
+});
+
+var search = async (kw, page, filter) => {
+  const sort = filter?.sort?.[0] ?? "new"; // 始终为数组
+  const genres = filter?.genre ?? [];
+  // ...
+};
+```
+
+## 观看与镜像
 
 `watch()` 在 V2 中**返回镜像列表（而非最终地址）**，用户选择某个镜像后，前端再调用 `mirror(url)` 解析出最终播放链接：
 
@@ -70,14 +122,14 @@ var mirror = (url) => ({
   type: "hls",                 // hls | mp4 | torrent | magnet（内容类型，不是扩展类型）
   url,
   headers: { "User-Agent": "Mozilla/5.0" },
-  // tlsConfig: { profile: "chrome_133" },  // 仅 Go 扩展可用：后端自动代理并伪装 TLS 指纹
+  // 镜像上的 TLS 指纹伪装仅 Go 扩展可用
 });
 ```
 
 :::note
-V1 的 `watch()` 直接返回最终播放地址，没有 `mirror()` 步骤；V2 的 `mirror()` 等价于 V1 的 `watch()`。若 V2 未实现 `mirror()`，宿主会把选中的镜像地址原样返回。旧版 V1 的完整写法见 [JavaScript 扩展 V1（旧版）](/docs/developer/js/2-legacy-v1/)。
+V1 的 `watch()` 直接返回最终播放地址，没有 `mirror()` 步骤；V2 的 `mirror()` 等价于 V1 的 `watch()`。V2 必须实现 `mirror()`，否则播放时会报错 `not implement mirror`。旧版 V1 的完整写法见 [JavaScript 扩展 V1（旧版）](/docs/developer/js/2-legacy-v1/)。
 
-`watch()` 接受的两种结构：`{ groups: [{ title, mirrors: [{ name, url, headers }] }] }`（数组形式），或 `{ groups: { "Server 1": [...] } }`（以分组名为 key 的对象形式，推荐，与示例代码一致）。
+`watch()` 接受的两种结构：`{ groups: [{ title, mirrors: [{ name, url, headers }] }] }`（数组形式），或 `{ groups: { "Server 1": [...] } }`（以分组名为 key 的对象形式）。推荐数组形式：它会保留你的顺序，对象形式则按分组名排序。
 :::
 
 ## Node 模块（require）
@@ -108,7 +160,7 @@ const zlib = require("zlib");               // 压缩/解压（见下表）
 这些模块由宿主**预编译进 goja**，因此只能在 JS 扩展里 `require`，不能像在普通 Node 项目里那样安装任意 npm 包。若需要某个尚未内置的库，请向 miru-core 提 Issue 申请加入。
 :::
 
-此外运行环境中还有全局对象 `crypto`（`crypto.getRandomValues`，单次最多 65536 字节）。
+此外还有以下全局对象：`crypto`（`crypto.getRandomValues`，单次最多 65536 字节）、`URL`、`atob` / `btoa`，以及与请求共用 Cookie 的 `getCookies(url)` / `setCookies(url, [...])`。
 
 ## 完整示例
 
@@ -131,7 +183,7 @@ var latest = async (page) => {
 };
 
 var search = async (kw, page) => {
-  const json = await Miru.request(`/api/search?kw=${kw}&page=${page}`);
+  const json = await Miru.request(`/api/search?kw=${encodeURIComponent(kw)}&page=${page}`);
   return json.list.map((it) => ({ title: it.title, url: it.id, cover: it.cover }));
 };
 
@@ -141,7 +193,11 @@ var detail = async (url) => {
     title: json.title,
     cover: json.cover,
     desc: json.desc,
-    chapters: json.episodes.map((ep) => ({ title: ep.name, urls: ep.sources.map((s) => s.url) })),
+    tags: json.genres,
+    episodes: json.seasons.map((s) => ({
+      title: s.name,
+      urls: s.episodes.map((ep) => ({ name: ep.name, url: ep.id })),
+    })),
   };
 };
 

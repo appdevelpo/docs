@@ -17,97 +17,95 @@ description: 運行時 Miru 如何用 Scriggo 引擎編譯並執行 Go 插件（
 | 搜索 | `Search(pkg, kw, page, filter)` | 返回 `[]sdk.ExtensionListItem` |
 | 打開詳情 | `Detail(pkg, url)` | 返回 `*sdk.ExtensionDetail` |
 | 點擊播放 | `Watch(pkg, url)` → `Mirror(pkg, url)` | `Watch` 返回鏡像列表（或 `ExtensionAllMirror`），`Mirror` 解析最終播放結構 |
+| 打開搜索篩選 | `CreateFilter(pkg, filter)` | 可選，返回 `map[string]sdk.FilterDefinition` |
 | 插件加載 | `Load()` | 可選，加載時執行一次 |
 
 ## 運行期注意事項
 
-- **每次調用都會重新編譯運行一個 Scriggo VM**：函數內局部變量與包級全局變量都不會跨調用保留。需要複用的狀態（token、cookie 等）一律用 `sdk.SaveCache` / `sdk.GetCache`（值為 `string`）。
-- **只能使用後端已有的包**：插件裡 `import` 的包必須是 miru-core 後端已使用並在 `packages.go` 導出的（見 [詳細用法](/docs/developer/go/2-detail-usage/) 的「可導入的包」）。引入未在 `packages.go` 註冊的包會編譯失敗。
-- **受 Scriggo 限制約束**：方法聲明、接口定義、部分 `for range` 寫法等不被支持，詳見 [詳細用法](/docs/developer/go/2-detail-usage/) 的「Scriggo 的限制」。
+- **每次調用都會編譯並運行全新的 Scriggo VM**：局部變量會丟失，但宿主會在每次調用後保存包級變量，並在下次調用前恢復。詳見 [SDK API 參考](/docs/developer/go/sdk-api-reference/) 的「跨調用保存狀態（包級變量）」。
+- **只能使用後端已有的包**：插件裡 `import` 的包必須是 miru-core 後端已使用並在 `packages.go` 導出的（見 [SDK API 參考](/docs/developer/go/sdk-api-reference/) 的「Scriggo 限制與可導入包」）。引入未在 `packages.go` 註冊的包會編譯失敗。
+- **受 Scriggo 限制約束**：方法聲明、接口定義、部分 `for range` 寫法等不被支持，詳見 [SDK API 參考](/docs/developer/go/sdk-api-reference/) 的「Scriggo 限制與可導入包」。
+
+## 性能優化
+
+你寫的代碼由 Scriggo 解釋執行，而 `import` 的包都是編譯好的 Go 代碼。解析網頁大多是原生代碼在工作，無需優化；逐字節處理圖片或影片分段的循環則需要。
+
+| 13.5 MB 資料 | 插件內的循環 | SDK 輔助函數 | 瀏覽器 JS |
+| :- | -: | -: | -: |
+| 加上重複的密鑰 | 1146 ms | 5.6 ms | 21.6 ms |
+| XOR 後循環移位 | 1484 ms | 4.9 ms | 14.6 ms |
+| Base64、減密鑰、XOR + 循環移位、反轉 | 2019 ms | 25 ms | 61 ms |
+
+以上在桌面 CPU（i7-11800H）上測得，手機會更慢。循環大約每 KB 花費 0.1 ms，因此 token、密鑰和 URL 直接用普通循環即可。
+
+### 用什麼代替循環
+
+| 任務 | 使用 |
+| :- | :- |
+| 與重複的密鑰做 XOR、加、減等運算 | `sdk.KeyBytes` |
+| 任何只取決於單個字節的運算 | `sdk.MapBytes` |
+| 反轉緩衝區 | `sdk.ReverseBytes` |
+| 字母表被打亂的 Base64 | `base64.NewEncoding(alphabet)` |
+| AES、DES、RC4、雜湊 | `crypto/*` |
+| 重新排列圖片的切片 | 每個切片調用一次 `draw.Draw`，不要逐像素處理 |
+| 逐段拼接字串 | `strings.Builder`，不要用 `s += x` |
+
+三個輔助函數的說明見 [SDK API 參考](/docs/developer/go/sdk-api-reference/) 的「字節輔助函數」。
+
+- **回調函數同樣是解釋執行**：傳給 `sort.Slice` 或 `bytes.Map` 的函數，每次調用都在 Scriggo 中運行。
+- **盡量避免重新編碼圖片**：對於大圖，JPEG 解碼和編碼的耗時遠超還原切片。
+- **無法導入 `crypto/pbkdf2` 和 `crypto/hkdf`**：它們只包含泛型函數。
 
 ## 在 Miru 中加載插件
 
-把寫好的 `my.extension.go` 放進 Miru 的插件目錄（在客戶端「插件」頁點擊右上角導入按鈕可快速定位），重啟/刷新插件後即可在階段二（Scriggo）下運行。提交到插件倉庫的 PR 只需包含插件源文件，**不需要** `index.json`。
+把寫好的 `my.extension.go` 放進 Miru 的插件目錄（在客戶端「插件」頁點擊右上角導入按鈕可快速定位），即可在階段二（Scriggo）下運行。文件改動會自動生效，保存時也會清除之前調用留下的狀態。提交到插件倉庫的 PR 只需包含插件源文件，**不需要** `index.json`。
 
 ## 在 Scriggo 中直接測試插件
 
 除了退回階段一用 `go test`，你也可以**直接用 Scriggo VM 編譯並調用插件**來驗證階段二行為——這正是 miru-core 運行時的做法，能最貼近真實地復現「編譯失敗 / 運行期報錯」。
 
-### 方式一：底層 API（與 TestDualStage 一致）
+### 使用測試環境
 
-miru-core 提供 `NewScriggoVM` / `Compile` / `Program.Call`，直接讀源文件、編譯、按名調用：
+[appdevelpo/repo](https://github.com/appdevelpo/repo) 的 `plug/` 會替你用 Scriggo 運行每個入口函數，見 [環境搭建](/docs/developer/1-environment/)。
+
+### 自己編寫測試
+
+應用實際調用的函數都由 miru-core 的 `golang` 包導出：`Latest`、`Search`、`Detail`、`Watch`、`Mirror`、`CreateFilter`。把下面的文件放在 `my.extension.go` 旁邊：
 
 ```go
-// scriggo_test.go —— 放在一個能 import miru-core 的測試工程裡
-package myextension_test
+// scriggo_test.go
+package myextension
 
 import (
-    "fmt"
-    "os"
+    "errors"
+    "strings"
     "testing"
 
+    "github.com/miru-project/miru-core/pkg/extension"
     golang "github.com/miru-project/miru-core/pkg/extension/golang"
 )
 
 func TestUnderScriggo(t *testing.T) {
-    src, err := os.ReadFile("my.extension.go") // 讀取插件源文件
+    golang.ExtensionDir = "." // my.extension.go 所在目錄
+
+    // 宿主側的參數順序：pkg、page、關鍵詞、filter
+    items, err := golang.Search("my.extension", 1, "naruto", nil)
+    var trace *extension.TraceError
+    if errors.As(err, &trace) {
+        t.Fatal(strings.Join(trace.TraceLines(), "\n"))
+    }
     if err != nil {
         t.Fatal(err)
     }
-
-    vm := golang.NewScriggoVM(nil)              // 創建 Scriggo VM
-    prog, err := vm.Compile("my.extension_Search", string(src))
-    if err != nil {
-        t.Fatalf("compile failed (這正是運行期 'compile extension' 錯誤): %v", err)
-    }
-
-    // 按名調用入口，參數順序與宿主一致：先 pkg，再業務參數
-    res, err := prog.Program.Call("Search", "my.extension", "naruto", 1, "")
-    if err != nil {
-        t.Fatalf("runtime error: %v", err)
-    }
-
-    // Call 返回 []any；第一個元素即你的返回值（這裡是 []sdk.ExtensionListItem）
-    items, _ := res[0].([]interface{})
-    fmt.Printf("got %d items: %+v\n", len(items), items)
+    t.Logf("got %d items: %v", len(items), items)
 }
 ```
 
-要點：
-- `vm.Compile(name, src)` 的 `name` 任意取；`src` 是 `.go` 文件**完整文本**。
-- `prog.Program.Call("Search", args...)` 返回 `([]any, error)`——與宿主 `callExtension` 走的是同一條 Scriggo 編譯/調用路徑，所以**編譯錯誤會原樣暴露**（信息以 `compile extension` 開頭）。
-- 返回值是 `[]any`，按入口函數的返回位置取：`res[0]` 是第一個返回值（如 `[]sdk.ExtensionListItem`），`res[1]` 是 `error`。
+它需要 [原生 Go 運行](/docs/developer/go/3-running-native/) 中的 `TestMain`，並在 `go.mod` 中使用 miru-core 的 Scriggo 分支：
 
-### 方式二：高層 Runtime（完全鏡像宿主加載流程）
-
-如果想連「解析元數據 + 跑 Load + 按名調用」都和宿主一致，用 `NewRuntime`：
-
-```go
-func TestUnderScriggoRuntime(t *testing.T) {
-    golang.ExtensionDir = "."              // 插件目錄（含 my.extension.go）
-    rt := golang.NewRuntime(golang.NewScriggoVM(nil))
-
-    ext, err := golang.ParseExtensionMetadata("my.extension")
-    if err != nil {
-        t.Fatal(err)
-    }
-    if err := rt.LoadExtension(ext); err != nil { // 解析元數據 + 編譯 + 跑 Load
-        t.Fatalf("load failed: %v", err)
-    }
-
-    res, err := rt.Call("Search", "my.extension", "naruto", 1, "") // 按名調用
-    if err != nil {
-        t.Fatalf("call failed: %v", err)
-    }
-    _ = res
-}
+```text
+replace github.com/open2b/scriggo => github.com/appdevelpo/scriggo v0.0.0
 ```
-
-這種方式最貼近 Miru 實際運行：先 `LoadExtension`（會執行 `Load` 入口、提前暴露編譯錯誤），再 `rt.Call` 驅動各入口。
-
-:::tip
-**何時用哪種？** 只想快速復現「Scriggo 能不能編譯 / 運行期報什麼錯」，用方式一最直接；想驗證「和 Miru 裡一模一樣的加載與調用流程」，用方式二。兩者都比退回原生 Go 更貼近階段二的真實表現。
-:::
 
 ## 調試（Scriggo 運行期）
 
@@ -118,18 +116,34 @@ func TestUnderScriggoRuntime(t *testing.T) {
 宿主（`endpoint.go` 的 `callExtension`）把插件源文件**原樣**交給 Scriggo 編譯並按名調用。錯誤分兩類：
 
 - **編譯錯誤**：源文件無法被 Scriggo 編譯，錯誤信息以 `compile extension <包名>: ...` 開頭。原因通常是：
-  - 使用了 Scriggo 不支持的語法（方法聲明、接口定義、帶標籤的 `continue/break`、特定 `for range` 寫法等，見 [詳細用法](/docs/developer/go/2-detail-usage/) 的「Scriggo 的限制」）。
+  - 使用了 Scriggo 不支持的語法（方法聲明、接口定義、帶標籤的 `continue/break`、特定 `for range` 寫法等，見 [SDK API 參考](/docs/developer/go/sdk-api-reference/) 的「Scriggo 限制與可導入包」）。
   - `import` 了未在 `packages.go` 註冊的包（見「可導入的包」）。
   - 觸發了性能硬上限（單函數寄存器/類型/常量數量超限）。
-- **運行期錯誤**：編譯通過但執行中出錯，宿主會用 `withStackTrace` 包裹並返回**調用棧**。先看棧頂的入口函數與行號，再往下看是哪一行 panic / 返回了錯誤。
+- **運行期錯誤**：編譯通過，但執行時 panic 或返回了錯誤。
 
 ### 在 Miru 客戶端看錯誤
 
-插件運行出錯時，Miru 客戶端會在對應操作（詳情/播放等）處提示錯誤。把錯誤原文（尤其是 `compile extension ...` 或帶行號的棧）完整複製下來，按上面兩類排查。
+兩類錯誤都會顯示為 Go 風格的調用棧，內容是**你的插件自身的代碼**，並帶有源文件的文件名與行號：
+
+```text
+error: load chapters: HTTP 404 Not Found
+
+goroutine 1 [returned error]:
+example.fetchPage(...)
+	my.extension.go:24
+example.Detail(...)
+	my.extension.go:41
+```
+
+編譯錯誤會指出文件、行與列。包裝錯誤時請用 `%w` 而不是 `%v`，這樣調用棧才會保留內層錯誤的行號：
+
+```go
+return nil, fmt.Errorf("load chapters: %w", err)
+```
 
 ### 用「退回階段一」隔離邏輯錯誤
 
-Scriggo 運行期看不到 `fmt` 輸出，且錯誤信息不如原生 Go 詳細。定位邏輯問題時，**先把同一份源文件拿回階段一**：
+階段二沒有調試器。定位邏輯問題時，**先把同一份源文件拿回階段一**：
 
 ```bash
 cd my.extension
@@ -137,11 +151,11 @@ go test -run TestSearch -v   # 用 go test 復現：是返回結構不對，還�
 ```
 
 - 如果階段一 `go test` 也失敗：是**你的邏輯問題**（解析、字段名、類型），用 Delve/`fmt` 在原生 Go 下修。
-- 如果階段一通過、階段二報錯：幾乎一定是 **Scriggo 限制或未導出的包**問題（語法不支持 / 引入了未在 `packages.go` 註冊的包 / 寄存器或類型上限），對照 [詳細用法](/docs/developer/go/2-detail-usage/) 逐條排查。
+- 如果階段一通過、階段二報錯：幾乎一定是 **Scriggo 限制或未導出的包**問題（語法不支持 / 引入了未在 `packages.go` 註冊的包 / 寄存器或類型上限），對照 [SDK API 參考](/docs/developer/go/sdk-api-reference/) 逐條排查。
 
 ### 常見運行期坑
 
-- **跨調用狀態丟失**：以為全局變量/上一次調用的局部變量還在，其實每次調用都是全新的 Scriggo VM。需要複用的數據用 `sdk.SaveCache` / `sdk.GetCache`。
+- **狀態沒有保留**：只有包級變量會保留，且並非全部。由函數調用初始化的變量必須寫明類型，見 [SDK API 參考](/docs/developer/go/sdk-api-reference/)。
 - **`reflect` / `fmt %T` 看不出自定義類型**：Scriggo 定義的類型在 `reflect` 下顯示的是底層包裝名，不要依賴它做類型判斷。
 - **`nil` 與零值**：返回指針（如 `*sdk.ExtensionDetail`）時務必保證非 `nil`，否則宿主反序列化會出錯。
 - **超大單函數**：把巨量常量/類型/閉包拆到多個入口函數，避免觸發性能硬上限。

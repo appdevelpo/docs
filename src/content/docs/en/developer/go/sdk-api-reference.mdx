@@ -1,17 +1,9 @@
 ---
-title: SDK API Reference (updated for miru_core 5ff71a8)
+title: SDK API Reference
 description: Complete Go (Scriggo) SDK types, functions, builders & examples
 ---
 
-> Updated for `miru_core` commit `5ff71a8` (2026-08-24) with `pkg/extension/golang/sdk/sdk.go` and `runtime/*`. Covers: model types, `Fetch`, filter builders, cache, settings, cookies, content type constants, and full `Mirror()` / `Watch()` / `Search()` examples.
-
-> **Extension Template**: Quick start by cloning the official template:
->
-> ```bash
-> git clone https://github.com/appdevelpo/miru_extension_template.git
-> ```
-
-> **Note (V1 vs V2)**: The official template (`miru_extension_template/extension.go`) uses V1-style `filter string`. For V2 (`@apiVersion 2` or current), use `filter sdk.Filter`.
+> Matches `miru_core` commit `c958533` (2026-12-29). To start a new extension, see [Get Started](/docs/en/developer/go/1-get-started/).
 
 ## Overview & Import
 
@@ -30,35 +22,34 @@ import sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
 | Type | Fields | Usage |
 | :- | :- | :- |
 | `sdk.ExtensionListItem` | `Title` / `URL` / `Cover` / `Update` / `Image` / `Type` / `Headers` | `Search()` / `Latest()` result row |
-| `sdk.ExtensionDetail` | `Title` / `URL` / `Cover` / `Image` / `Type` / `Desc` / `Description` / `Chapters []ExtensionEpisodeGroup` / `Headers` | `Detail()` full page (`Desc` preferred; `Description` ignored if both set) |
-| `sdk.ExtensionEpisodeGroup` | `Title` / `URLs []string` | `Detail.Chapters` group (`URLs` may be bare strings or `{Name, URL}` structs; host handles both) |
-| `sdk.ExtensionWatch` | `Title` / `URL` / `Type` / `Pages []string` / `Groups []ExtensionMirrorGroup` | `Watch()` return (`@type` not `all`/`bangumi`/`manga`/`fikushon`) |
+| `sdk.ExtensionDetail` | `Title` / `URL` / `Cover` / `Image` / `Type` / `Desc` / `Description` / `Chapters []ExtensionEpisodeGroup` / `Headers` / `Tags []string` | `Detail()` full page (`Tags` shown as chips; `Desc` preferred; `Description` ignored if both set) |
+| `sdk.ExtensionEpisodeGroup` | `Title` / `Episodes []ExtensionEpisode` / `URLs []string` | `Detail.Chapters` group. Use `Episodes`; `URLs` is the older form without episode names, ignored when `Episodes` is set |
+| `sdk.ExtensionEpisode` | `Name` / `URL` | Single episode |
+| `sdk.ExtensionWatch` | `Title` / `URL` / `Type` / `Pages []string` / `Groups []ExtensionMirrorGroup` | `Watch()` return: the mirror list |
 | `sdk.ExtensionMirrorGroup` | `Title` / `Mirrors []ExtensionMirror` | `Watch.Groups` mirror group |
 | `sdk.ExtensionMirror` | `Name` / `URL` / `Headers` | Single mirror option |
-| `sdk.ExtensionAllMirror` | `Manga` / `Fikushon` / `Bangumi` | `@type all` `Watch()` return |
-| `sdk.ExtensionMangaWatchMirror` | `URLs []string` / `Headers` | `@type manga` `Watch()` / `Mirror()` |
-| `sdk.ExtensionFikushonWatchMirror` | `Content []string` / `Title` / `Subtitle` | `@type fikushon` `Watch()` / `Mirror()` |
-| `sdk.ExtensionBangumiWatchMirror` | `Type` (`BangumiWatchType`) / `URL` / `Subtitles` / `Headers` / `AudioTrack` / `TLSConfig` | `@type bangumi` `Watch()` / `Mirror()` |
-| `sdk.ExtensionBangumiWatchMirrorSubtitle` | `Language` / `Title` / `URL` | Subtitle track |
+| `sdk.ExtensionAllMirror` | `Manga` / `Fikushon` / `Bangumi` | `Watch()` / `Mirror()` for `@type all` |
+| `sdk.ExtensionMangaWatchMirror` | `URLs []string` / `Headers` | `Mirror()` for `@type manga` |
+| `sdk.ExtensionFikushonWatchMirror` | `Content []string` / `Title` / `Subtitle` | `Mirror()` for `@type fikushon` |
+| `sdk.ExtensionBangumiWatchMirror` | `Type` (`BangumiWatchType`) / `URL` / `Subtitles` / `Headers` / `AudioTrack` / `TLSConfig` / `Playlists map[string]string` | `Mirror()` for `@type bangumi` |
+| `sdk.ExtensionBangumiWatchMirrorSubtitle` | `Language *string` / `Title` / `URL` | Subtitle track |
 
 ---
 
 ## Content Type Constants (`BangumiWatchType`)
 
 ```go
-var (
-    HLS     = sdk.HLS      // "hls"
-    MP4     = sdk.MP4      // "mp4"
-    Magnet  = sdk.Magnet   // "magnet"
-    Torrent = sdk.Torrent  // "torrent" — EXPORTED from sdk package (same alias as HLS/MP4/Magnet)
-)
+sdk.HLS      // "hls"
+sdk.MP4      // "mp4"
+sdk.Torrent  // "torrent"
+sdk.Magnet   // "magnet"
 ```
 
-> `Torrent` and `Magnet` are for raw `.torrent` links or `magnet:` URIs. These mirrors must NOT set `TLSConfig` (torrent resolution is handled separately, not by mirror proxy).
+> `Torrent` and `Magnet` take raw `.torrent` links or `magnet:` URIs. Do not set `TLSConfig` on these mirrors; the backend resolves them itself.
 
 ---
 
-## Network & Proxy (`Fetch` + `TLSConfig` + `ProxyURL`)
+## Network & Proxy (`Fetch` + `TLSConfig` + `OpenWebView`)
 
 ### Basic `Fetch`
 
@@ -85,7 +76,16 @@ tls := &sdk.TLSConfig{
 body, status, errStr := sdk.Fetch(url, "GET", headers, "", tls)
 ```
 
-> `Fetch` is generic and site-agnostic. All site-specific logic (domain, signing, parsing) lives inside the extension that calls it. The host provides no built-in parser.
+> **Errors**: `errStr` is also set for HTTP 4xx and 5xx responses (`"HTTP 404 Not Found"`), with `body` and `status` still holding the server's response. A `status` of 0 means no response arrived.
+
+### `OpenWebView`
+
+```go
+page := sdk.OpenWebView(url, "GET", nil, "")
+// page.Body / page.Status / page.Headers / page.Profile / page.UserAgent / page.Err
+```
+
+Loads the page in a browser, for sites that need JavaScript to pass a check. `Profile` and `UserAgent` describe the browser it used; pass them in a `TLSConfig` so later `Fetch` calls look the same.
 
 ---
 
@@ -97,38 +97,38 @@ For HLS/MP4 streams behind TLS-fingerprinting CDNs, set `TLSConfig` directly on 
 
 ```go
 func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error) {
+    lang := "en" // *string
     return &sdk.ExtensionBangumiWatchMirror{
         Type: sdk.HLS,
         URL:  "https://cdn.example.com/video.m3u8",
         Headers: map[string]string{"Referer": "https://example.com/"},
         TLSConfig: &sdk.TLSConfig{Profile: "chrome_133"},
         Subtitles: []sdk.ExtensionBangumiWatchMirrorSubtitle{
-            {Language: "en", Title: "English", URL: "https://cdn.example.com/subs/en.vtt"},
+            {Language: &lang, Title: "English", URL: "https://cdn.example.com/subs/en.vtt"},
         },
     }, nil
 }
 ```
 
-The host rewrites all mirror URLs (main + subtitles) to host-relative `/proxy/...` paths. The Flutter player communicates only with localhost; TLS fingerprinting and upstream fetch are handled server-side. Do NOT call `sdk.ProxyURL` manually on mirror URLs.
+The host proxies every mirror URL (main and subtitles) through localhost and sends the mirror's `Headers`, with or without `TLSConfig`. Always return raw upstream URLs.
 
-### `ProxyURL` (manual only)
+### `Playlists` (decoded HLS)
+
+For sites whose `.m3u8` is encoded, decode it in `Mirror()` and return the text keyed by the playlist's absolute URL. The text must start with `#EXTM3U`. Keys and segments are fetched as usual.
 
 ```go
-proxy := sdk.ProxyURL(
-    targetURL,
-    map[string]string{"Referer":"https://example.com/"},
-    "chrome_133",
-)
-// Returns: host-relative proxy URL string (e.g. http://<host>/proxy/...?__u=...)
+return &sdk.ExtensionBangumiWatchMirror{
+    Type:      sdk.HLS,
+    URL:       playlistURL,
+    Playlists: map[string]string{playlistURL: decoded}, // #EXTM3U...
+}, nil
 ```
-
-> `ProxyURL` is for rare cases requiring manual proxy URL construction. Standard video playback: set `TLSConfig` on mirror and let the host handle it.
 
 ---
 
 ## Filter System (`FilterDefinition` + `Filter` + Builders)
 
-`CreateFilter()` returns `FilterDefinition` (typed union: exactly one of `Select`/`MultiSelect`/`Range` set). `Search()` receives `Filter` (the selected values mapping).
+`CreateFilter()` returns `FilterDefinition` (typed union: exactly one of `Select`/`MultiSelect`/`Range`/`Text` set). `Search()` receives `Filter` (the selected values mapping).
 
 ### `FilterDefinition` & Builders
 
@@ -148,6 +148,9 @@ sdk.NewMultiSelect("Tags", 1, 3, "ja").
 
 // Range (numeric bounds)
 sdk.NewRange("Year", 1990, 2025, 2000, 2025).Build()
+
+// Text (free input)
+sdk.NewText("Author", "").Hint("Author name").Build()
 ```
 
 > `NewSelect` / `NewMultiSelect` / `NewRange` return `*Builder`. Chain `.Option()`; `.Build()` returns `FilterDefinition` (for `CreateFilter()`). Note: `NewMultiSelect` takes variadic `defaults ...string` (constructor-level default); `SelectFilter` uses constructor `def` parameter. `MultiSelectBuilder` does NOT have `.Default()`.
@@ -155,34 +158,37 @@ sdk.NewRange("Year", 1990, 2025, 2000, 2025).Build()
 ### Read `Filter` (in `Search()` / `CreateFilter()`)
 
 ```go
+func CreateFilter(pkg string, filter sdk.Filter) map[string]sdk.FilterDefinition {
+    return map[string]sdk.FilterDefinition{
+        "type": sdk.NewSelect("Type", "all").Option("all", "All").Option("manga", "Manga").Build(),
+        "tags": sdk.NewMultiSelect("Tags", 0, 3).Option("ja", "Japanese").Build(),
+    }
+}
+
 func Search(pkg, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListItem, error) {
-    // Single-select value
-    typ := sdk.FirstSelection(filter, "Type")
-    // Multi-select values (slice)
-    tags := sdk.SelectionsOf(filter, "Tags")
-    // Has selection?
-    if sdk.HasSelection(filter, "YearRange") { ... }
+    typ := sdk.FirstSelection(filter, "type")  // string
+    tags := sdk.SelectionsOf(filter, "tags")   // []string
+    if sdk.HasSelection(filter, "tags") { /* ... */ }
+    // ...
 }
 ```
+
+> Read a filter by its **map key** from `CreateFilter()` (`"type"`), not by its title.
 
 ---
 
-## Cross-Function Cache (`SaveCache` / `GetCache` / `DeleteCache`)
+## State Between Calls (package-level variables)
 
-Every `Search()` / `Detail()` / `Watch()` / `Mirror()` call runs a fresh `ScriggoVM` (see `invoke.go`). Function-local variables do not persist across calls. Use cache for cross-call state:
+Every call runs in a fresh `ScriggoVM`. The host saves your package-level variables after each call and restores them before the next, so no cache API is needed. `SaveCache` / `GetCache` / `DeleteCache` have been removed.
 
 ```go
-// Write (key is string; value: string/number/slice/map/struct. AVOID: function values, channels, goroutine-bound references — these break the Scriggo VM boundary.)
-sdk.SaveCache("token", authToken)
-
-// Read
-v, ok := sdk.GetCache("token")
-if ok {
-    token := v.(string)
-}
+var token string
+var seen map[string]bool = loadSeen() // initialized by a call: the type is required
 ```
 
-> Cache is isolated per extension package (`pkg`). To delete: `runtime.DeleteCache(pkg)`. Note lazy `ensureCrashFile` fallback for pre-init panics (`pkg/logger/log.go`).
+- Kept in memory only: lost when the app restarts or the extension file changes. Use settings for permanent values.
+- Functions and channels are not kept. A call that panics does not save its changes.
+- Assigning to a nested field of a package variable (`cfg.Nested.Flag = true`) has no effect in Scriggo. Assign the inner struct as a whole instead.
 
 ---
 
@@ -219,12 +225,62 @@ err = sdk.SetCookies("https://example.com/", []string{
 
 ---
 
+## Byte Helpers (`KeyBytes` / `MapBytes` / `ReverseBytes`)
+
+Compiled loops for decoding large buffers. Each returns a new slice and leaves its input unchanged. For when they matter, see "Performance" in [Running with Scriggo](/docs/en/developer/go/4-running-scriggo/).
+
+| Function | Result |
+| :- | :- |
+| `KeyBytes(op string, data, key []byte) ([]byte, error)` | `data[i] op key[i%len(key)]`, modulo 256 |
+| `MapBytes(data []byte, table [256]byte) []byte` | `table[b]` for every byte `b` |
+| `ReverseBytes(data []byte) []byte` | the bytes in reverse order |
+
+`op` is one of `xor` `add` `sub` `mul` `and` `or` `rotl` `rotr`. `rotl` and `rotr` rotate the bits by the key byte modulo 8. An empty key or an unknown `op` returns an error.
+
+```go
+import (
+    "encoding/base64"
+
+    sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+)
+
+func decode(s, alphabet string, key []byte) ([]byte, error) {
+    b, err := base64.NewEncoding(alphabet).DecodeString(s)
+    if err != nil {
+        return nil, err
+    }
+    b, err = sdk.KeyBytes("sub", b, key) // b[i] - key[i%len(key)]
+    if err != nil {
+        return nil, err
+    }
+    var table [256]byte // the operation for each possible byte
+    for i := 0; i < 256; i++ {
+        c := byte(i) ^ 0x5A
+        table[i] = c<<3 | c>>5
+    }
+    return sdk.ReverseBytes(sdk.MapBytes(b, table)), nil
+}
+```
+
+An operation that needs the previous result, such as a rolling key, does not fit these helpers and stays a loop.
+
+:::caution
+A Miru version released before these helpers cannot compile an extension that uses them.
+:::
+
 ## Full Entry-Point Example (`Load` / `Search` / `Detail` / `Watch` / `Mirror`)
 
 ```go
 package example
 
-import sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+import (
+    "fmt"
+    "net/url"
+
+    sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+)
+
+var token string // kept between calls
 
 func Load() {
     sdk.RegisterSetting(sdk.ExtensionSetting{
@@ -234,20 +290,19 @@ func Load() {
 }
 
 func Search(pkg, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListItem, error) {
-    token, ok := sdk.GetCache("token")
-    if !ok {
+    if token == "" {
         body, _, errStr := sdk.Fetch("https://example.com/login", "POST",
-            map[string]string{"Content-Type":"application/x-www-form-urlencoded"},
+            map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
             "username=user&password=pass", nil)
         if errStr != "" { return nil, fmt.Errorf("login failed: %s", errStr) }
-        token = body
-        sdk.SaveCache("token", token)
+        token = body // parse the real token in practice
     }
-    headers := map[string]string{"Authorization": token.(string), "User-Agent":"Miru/1.0"}
-    body, _, errStr := sdk.Fetch("https://example.com/search?q="+kw, "GET", headers, "", nil)
+    headers := map[string]string{"Authorization": token}
+    _, _, errStr := sdk.Fetch("https://example.com/search?q="+url.QueryEscape(kw), "GET", headers, "", nil)
     if errStr != "" { return nil, fmt.Errorf("search failed: %s", errStr) }
+    // parse the response body in practice
     return []sdk.ExtensionListItem{
-        {Title: "Result 1", URL: "https://example.com/1", Cover: "https://example.com/1.jpg", Type: "manga"},
+        {Title: "Result 1", URL: "https://example.com/1", Cover: "https://example.com/1.jpg"},
     }, nil
 }
 
@@ -257,7 +312,9 @@ func Detail(pkg, url string) (*sdk.ExtensionDetail, error) {
     return &sdk.ExtensionDetail{
         Title: "Detail", Desc: body, URL: url,
         Chapters: []sdk.ExtensionEpisodeGroup{
-            {Title: "Chapter 1", URLs: []string{"https://cdn.example.com/1.jpg"}},
+            {Title: "Season 1", Episodes: []sdk.ExtensionEpisode{
+                {Name: "Episode 1", URL: "https://example.com/ep/1"},
+            }},
         },
     }, nil
 }
@@ -266,7 +323,7 @@ func Watch(pkg, url string) (*sdk.ExtensionWatch, error) {
     return &sdk.ExtensionWatch{
         Title: "Playback",
         URL: url,
-        Type: "manga",
+        Type: "bangumi",
         Groups: []sdk.ExtensionMirrorGroup{
             {Title: "Source 1", Mirrors: []sdk.ExtensionMirror{
                 {Name: "Raw", URL: url},
@@ -300,9 +357,9 @@ func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error) {
 | :- | :- |
 | SDK alias/re-export | `pkg/extension/golang/sdk/sdk.go` |
 | Model types (watch/mirror shapes) | `pkg/extension/golang/runtime/model.go` |
-| `Fetch` / `TLSConfig` / `ProxyURL` | `pkg/extension/golang/runtime/model.go` |
+| `Fetch` / `TLSConfig` / `OpenWebView` | `pkg/extension/golang/runtime/model.go` |
 | Filter builders (`NewSelect` etc) and `Filter` reading | `pkg/extension/golang/runtime/filters.go`, `runtime/filter.go` |
-| Cache (`SaveCache` / `GetCache` / `DeleteCache`) | `pkg/extension/golang/runtime/cache.go` |
+| State between calls | `pkg/extension/golang/state_capture.go` |
 | Settings (`RegisterSetting` / `GetSetting` / `SetSetting`) | `pkg/extension/golang/runtime/settings.go` |
 | Cookies (`GetCookies` / `SetCookies`) | `pkg/extension/golang/runtime/settings.go` |
 
@@ -310,25 +367,23 @@ func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error) {
 
 ## Extension Dev Audit Notes
 
-> **Filter Concepts**: Three separate layers — `FilterDefinition` (what `CreateFilter()` returns: `Select`/`MultiSelect`/`Range` union); `Filter` (frontend selection passed to `Search()`); `FilterSelectionBuilder` (`.Select()` / `.SelectMany()` / `.Build()`). Do not mix.
+> **Filter Concepts**: Three separate layers — `FilterDefinition` (what `CreateFilter()` returns: `Select`/`MultiSelect`/`Range`/`Text` union); `Filter` (frontend selection passed to `Search()`); `FilterSelectionBuilder` (`.Select()` / `.SelectMany()` / `.Build()`). Do not mix.
 >
 > **CreateFilter Return**: Must return `map[string]sdk.FilterDefinition`, not a single value. The host converts each entry via `reflect.Map` -> `runtime.FilterDefinitionToProto` (`filter_bridge.go`).
 >
-> **Episode URLs**: `URLs` elements may be bare URL strings or `{Name, URL}` structs. The host (`convert_list.go`) handles both automatically.
->
-> **Execution Environment**: `Load()` is optional (lazy compile on first request). Each entry point call creates a fresh `ScriggoVM` (`invoke.go`) with isolated native package mapping (`packagesForPkg()` in `devlog.go`). `Fetch()` errors return strings (`errStr`), not Go `error` interfaces, due to Scriggo boundary limits (`runtime/model.go`).
+> **Execution> **Execution Environment**: `Load()` is optional and runs once when the extension loads. Each entry point call creates a fresh `ScriggoVM` (`invoke.go`) with isolated native package mapping (`packagesForPkg()` in `devlog.go`). `Fetch()` errors return strings (`errStr`), not Go `error` interfaces, due to Scriggo boundary limits (`runtime/model.go`).
 
 ---
 
 ## Scriggo Limitations & Importable Packages (Supplement)
 
-> Full Scriggo limitations and practical advice: see `developer/go/2-detail-usage.mdx`. Key verified points from source (`packages.go`, `runtime/model.go`, `vm.go`, `convert_reflect.go`):
+> Full Scriggo limitations and practical advice: see [Detail Usage](/docs/en/developer/go/2-detail-usage/). Key points:
 
-- **Method / interface declarations**: Not supported (models are plain structs in `runtime/model.go`).
-- **`unsafe` / `runtime` imports**: Not in `packages.go`; `Compile()` rejects them.
+- **Method / interface declarations**: not supported; write package-level functions.
+- **Labeled `continue` / `break`**: not supported.
+- **`unsafe` import**: not available, nor are `slices` and other generic-only packages.
 - **`reflect` limitations**: `convert_reflect.go` reads fields case-insensitively (`URL` -> `Url`); `fmt.Printf("%T", v)` shows underlying host wrapper type, not user-defined type.
-- **Native package isolation**: `devlog.go`'s `packagesForPkg()` clones the 153-entry `packages` map per extension (`packages.go` init); only these 153 packages can be imported.
-- **Performance limits**: Per `packages.go` comments (register limits: 127 int/float/string/generic, 256 types/predefined functions, 16384 int/float constants, 256 string constants, 256 generic values); enforced by `scriggo.Build()` (`vm.go`).
-- **Cache isolation**: `runtime/cache.go` (`sync.Map`); `load.go` (`HandleReload`) drops both cache and `pkgPackages` on `.go` file change.
+- **Importable packages**: only those exported in `packages.go`: most of the standard library, plus `goquery`, `tls-client` and `klauspost/compress/zstd`.
+- **Performance limits**: enforced at compile time (register limits: 127 int/float/string/generic, 256 types/predefined functions, 16384 int/float constants, 256 string constants, 256 generic values).
 
 ---

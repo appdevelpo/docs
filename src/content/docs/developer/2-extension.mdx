@@ -28,6 +28,7 @@ Miru Alpha 的插件系統同時支持 **JavaScript** 與 **Go** 兩種語言運
 // @type         bangumi
 // @webSite      https://example.com/
 // @apiVersion   2
+// @nsfw         false
 // ==/MiruExtension==
 ```
 
@@ -35,13 +36,14 @@ Miru Alpha 的插件系統同時支持 **JavaScript** 與 **Go** 兩種語言運
 必填字段：`@name`、`@version`、`@package`、`@webSite`、`@type`、`@apiVersion`。
 - `@package` **必須**與插件文件名一致（不含 `.js` / `.go` 後綴）。
 - `@type` 決定插件的內容類型，可選值：`bangumi`（動畫）、`manga`（漫畫）、`fikushon`（小說）、`all`（三者合一）。
-- `@apiVersion`：JS 插件填 `2` 使用新版 API（推薦）；Go 插件默認即為 V2，可省略。
-- `@license`、`@lang`、`@icon`、`@description`、`@tags` 等為可選項。
+- `@type` 只接受上述四個值，其它值會導致加載失敗。
+- `@apiVersion`：JS 插件必須填 `2` 才會使用新版 API；缺失或填其它值時按 V1 運行。Go 插件始終為 V2，可省略。
+- `@license`、`@lang`、`@icon`、`@description`、`@tags`（逗號分隔）、`@nsfw`（`true` / `false`）為可選項。
 :::
 
 ## 選擇運行時
 
-元數據寫好後，按你的語言選擇對應的開發指南，其中包含完整的入口函數、請求/緩存 API 與可運行示例：
+元數據寫好後，按你的語言選擇對應的開發指南，其中包含完整的入口函數、請求/設置 API 與可運行示例：
 
 - **JavaScript**：[JavaScript 插件 V2（goja）](/docs/developer/js/1-get-started/)（推薦）；沿用舊寫法的請看 [JavaScript 插件 V1（舊版）](/docs/developer/js/2-legacy-v1/)。
 - **Go**：[Go 插件（Scriggo）](/docs/developer/go/1-get-started/)

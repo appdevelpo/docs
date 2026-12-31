@@ -22,7 +22,7 @@ Open the Extensions page in the client and click the import button in the top-ri
 ```javascript
 // V2: declare these as top-level functions; no class is needed
 var latest = (page) => { /* latest updates */ };
-var search = (kw, page, filter) => { /* search (filter is an optional filter string) */ };
+var search = (kw, page, filter) => { /* search (filter holds the selected filters, or null) */ };
 var detail = (url) => { /* detail */ };
 var watch = (url) => { /* returns a list of mirrors */ };
 var mirror = (url) => { /* resolves the final playback URL */ };
@@ -35,7 +35,7 @@ async function load() { /* runs once when the extension loads */ }
 The host calls these functions with fixed signatures: `latest(page)`, `search(kw, page, filter)`, `detail(url)`, `watch(url)`, `mirror(url)`, `createFilter(filter)`. A function you don't implement defaults to `throw new Error("not implement ...")` and only errors if it is actually called, so it does not affect the others.
 :::
 
-## Requests and Caching
+## Requests
 
 Requests go through the global `Miru` object:
 
@@ -44,14 +44,66 @@ Requests go through the global `Miru` object:
 const json = await Miru.request("/api/list?page=1");
 // rawRequest: uses the full URL, no @webSite prefixing
 const html = await Miru.rawRequest("https://example.com/page");
-
-// persist state across calls (the goja VM is destroyed after every execution); values are stored as strings
-Miru.saveCache("token", "abc123");
-const token = Miru.getCache("token");
+// options: method, headers, data (object or string), timeout
+await Miru.request("/api/search", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  data: { kw: "naruto" },
+});
+// openWebView: loads the page in a browser, for sites that need JavaScript to pass a check
+const page = await Miru.openWebView("https://example.com/"); // { status, headers, data, identity }
 
 // Miru also exposes the extension's own metadata
 Miru.pkg; Miru.name; Miru.website;
 ```
+
+`Miru.request` and `Miru.rawRequest` throw on HTTP 4xx / 5xx and on connection failures. The error has `name` (`HttpError` or `NetworkError`), `status` (0 when there was no response), `url`, `body` and `headers`:
+
+```javascript
+try {
+  await Miru.request("/api/item/1");
+} catch (e) {
+  if (e.status !== 404) throw e; // a missing item is fine here
+}
+```
+
+The standard `fetch`, `Headers`, `Request`, `Response` and `AbortController` are available too. As in a browser, `fetch` does not throw on 4xx / 5xx, so check `res.ok`. Streaming bodies are not supported.
+
+## Keeping State Between Calls
+
+The goja VM is destroyed after every call, but the host saves global state and restores it before the next one. This replaces `Miru.saveCache` / `Miru.getCache`, which no longer exist.
+
+```javascript
+var token = ""; // top-level var: kept between calls
+
+var latest = async (page) => {
+  if (!token) token = (await Miru.request("/login", { method: "POST" })).token;
+  // ...
+};
+```
+
+- Use top-level `var` or `globalThis.x`. Top-level `let` and `const` start over on every call.
+- State lives in memory only, and is lost when the app restarts or the extension file changes. Use `registerSetting` / `getSetting` / `setSetting` for anything permanent.
+
+## Search Filters
+
+`createFilter` describes the filters. `search` receives the selection as `{ key: [values] }`, or `null` when nothing is selected:
+
+```javascript
+var createFilter = () => ({
+  sort: { title: "Sort", default: "new", options: { new: "Newest", hot: "Popular" } },
+  genre: { title: "Genre", max: 3, options: { action: "Action", drama: "Drama" } }, // max above 1: multi-select
+  author: { title: "Author", hint: "Author name" }, // no options + hint: text input
+});
+
+var search = async (kw, page, filter) => {
+  const sort = filter?.sort?.[0] ?? "new"; // always an array
+  const genres = filter?.genre ?? [];
+  // ...
+};
+```
+
+## Watch and Mirror
 
 In V2, `watch()` returns a **list of mirrors** (not the final URL). After the user picks a mirror, the frontend calls `mirror(url)` to resolve the final playback link:
 
@@ -70,14 +122,14 @@ var mirror = (url) => ({
   type: "hls",                 // hls | mp4 | torrent | magnet (content type, NOT extension type)
   url,
   headers: { "User-Agent": "Mozilla/5.0" },
-  // tlsConfig: { profile: "chrome_133" },  // Go extensions only: backend auto-proxies with TLS fingerprint
+  // TLS fingerprinting on mirrors is available to Go extensions only
 });
 ```
 
 :::note
-V1's `watch()` returns the final playback URL directly and has no `mirror()` step; V2's `mirror()` is the equivalent of V1's `watch()`. If a V2 extension does not implement `mirror()`, the host passes the selected mirror URL straight through. The full legacy V1 style is documented on [JavaScript Extensions V1 (legacy)](/docs/en/developer/js/2-legacy-v1/).
+V1's `watch()` returns the final playback URL directly and has no `mirror()` step; V2's `mirror()` is the equivalent of V1's `watch()`. A V2 extension must implement `mirror()`; without it, playback fails with `not implement mirror`. The full legacy V1 style is documented on [JavaScript Extensions V1 (legacy)](/docs/en/developer/js/2-legacy-v1/).
 
-`watch()` accepts two shapes: `{ groups: [{ title, mirrors: [{ name, url, headers }] }] }` (array form), or `{ groups: { "Server 1": [...] } }` (object keyed by group title — recommended, matches the example above).
+`watch()` accepts two shapes: `{ groups: [{ title, mirrors: [{ name, url, headers }] }] }` (array form), or `{ groups: { "Server 1": [...] } }` (object keyed by group title). Prefer the array form: it keeps your order, while the object form is sorted by title.
 :::
 
 ## Node Modules (require)
@@ -108,7 +160,7 @@ Available modules:
 These modules are **precompiled into goja** by the host, so you can only `require` them from a JS extension — you cannot `npm install` arbitrary packages as in a normal Node project. If you need a library that isn't bundled yet, open an issue against miru-core to request it.
 :::
 
-There is also a global `crypto` object (`crypto.getRandomValues`, max 65536 bytes per call).
+These globals are also available: `crypto` (`crypto.getRandomValues`, max 65536 bytes per call), `URL`, `atob` / `btoa`, and `getCookies(url)` / `setCookies(url, [...])`, which share the cookies used by requests.
 
 ## Complete Example
 
@@ -131,7 +183,7 @@ var latest = async (page) => {
 };
 
 var search = async (kw, page) => {
-  const json = await Miru.request(`/api/search?kw=${kw}&page=${page}`);
+  const json = await Miru.request(`/api/search?kw=${encodeURIComponent(kw)}&page=${page}`);
   return json.list.map((it) => ({ title: it.title, url: it.id, cover: it.cover }));
 };
 
@@ -141,7 +193,11 @@ var detail = async (url) => {
     title: json.title,
     cover: json.cover,
     desc: json.desc,
-    chapters: json.episodes.map((ep) => ({ title: ep.name, urls: ep.sources.map((s) => s.url) })),
+    tags: json.genres,
+    episodes: json.seasons.map((s) => ({
+      title: s.name,
+      urls: s.episodes.map((ep) => ({ name: ep.name, url: ep.id })),
+    })),
   };
 };
 

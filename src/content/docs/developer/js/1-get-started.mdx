@@ -22,7 +22,7 @@ Miru Alpha 的 JavaScript 插件由純 Go 實現的 [goja](https://github.com/do
 ```javascript
 // V2：直接在模塊頂層聲明這些函數，無需類
 var latest = (page) => { /* 最近更新 */ };
-var search = (kw, page, filter) => { /* 搜索（filter 為可選篩選項） */ };
+var search = (kw, page, filter) => { /* 搜索（filter 為已選的篩選項，未選時為 null） */ };
 var detail = (url) => { /* 詳情 */ };
 var watch = (url) => { /* 返回鏡像列表 */ };
 var mirror = (url) => { /* 解析最終播放地址 */ };
@@ -35,7 +35,7 @@ async function load() { /* 插件加載時執行一次 */ }
 宿主按固定簽名調用這些函數：`latest(page)`、`search(kw, page, filter)`、`detail(url)`、`watch(url)`、`mirror(url)`、`createFilter(filter)`。未實現的函數默認 `throw new Error("not implement ...")`，不影響其它函數；只有被實際調用時才會報錯。
 :::
 
-## 請求與緩存
+## 請求
 
 請求通過全局 `Miru` 對象發起：
 
@@ -44,14 +44,66 @@ async function load() { /* 插件加載時執行一次 */ }
 const json = await Miru.request("/api/list?page=1");
 // rawRequest：使用完整地址，不會自動以 @webSite 拼接
 const html = await Miru.rawRequest("https://example.com/page");
-
-// 跨調用保存狀態（goja VM 每次執行後都會銷燬，狀態必須走緩存）。值一律以字符串存儲
-Miru.saveCache("token", "abc123");
-const token = Miru.getCache("token");
+// 選項：method、headers、data（對象或字符串）、timeout
+await Miru.request("/api/search", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  data: { kw: "naruto" },
+});
+// openWebView：用瀏覽器打開頁面，適用於必須執行 JavaScript 才能通過驗證的網站
+const page = await Miru.openWebView("https://example.com/"); // { status, headers, data, identity }
 
 // Miru 上還暴露了插件自身的元信息
 Miru.pkg; Miru.name; Miru.website;
 ```
+
+`Miru.request` 與 `Miru.rawRequest` 在 HTTP 4xx / 5xx 或連接失敗時會拋出錯誤。錯誤對象帶有 `name`（`HttpError` 或 `NetworkError`）、`status`（沒有響應時為 0）、`url`、`body` 與 `headers`：
+
+```javascript
+try {
+  await Miru.request("/api/item/1");
+} catch (e) {
+  if (e.status !== 404) throw e; // 這裏允許條目不存在
+}
+```
+
+也可以使用標準的 `fetch`、`Headers`、`Request`、`Response` 與 `AbortController`。與瀏覽器一致，`fetch` 遇到 4xx / 5xx 不會拋出錯誤，請檢查 `res.ok`。不支持流式響應體。
+
+## 跨調用保存狀態
+
+goja VM 每次調用後都會銷燬，但宿主會保存全局狀態，並在下次調用前恢復。這取代了已被移除的 `Miru.saveCache` / `Miru.getCache`。
+
+```javascript
+var token = ""; // 頂層 var：跨調用保留
+
+var latest = async (page) => {
+  if (!token) token = (await Miru.request("/login", { method: "POST" })).token;
+  // ...
+};
+```
+
+- 請使用頂層 `var` 或 `globalThis.x`。頂層 `let` 與 `const` 每次調用都會重新初始化。
+- 狀態只存在於內存中，應用重啟或插件文件改動後就會丟失。需要永久保存的內容請使用 `registerSetting` / `getSetting` / `setSetting`。
+
+## 搜索篩選
+
+`createFilter` 描述篩選項。`search` 收到的已選值為 `{ key: [值] }`，未選擇時為 `null`：
+
+```javascript
+var createFilter = () => ({
+  sort: { title: "排序", default: "new", options: { new: "最新", hot: "熱門" } },
+  genre: { title: "類型", max: 3, options: { action: "動作", drama: "劇情" } }, // max 大於 1：多選
+  author: { title: "作者", hint: "作者名稱" }, // 沒有 options 但有 hint：文本輸入
+});
+
+var search = async (kw, page, filter) => {
+  const sort = filter?.sort?.[0] ?? "new"; // 始終為數組
+  const genres = filter?.genre ?? [];
+  // ...
+};
+```
+
+## 觀看與鏡像
 
 `watch()` 在 V2 中**返回鏡像列表（而非最終地址）**，用戶選擇某個鏡像後，前端再調用 `mirror(url)` 解析出最終播放鏈接：
 
@@ -70,14 +122,14 @@ var mirror = (url) => ({
   type: "hls",                 // hls | mp4 | torrent | magnet（內容類型，不是插件類型）
   url,
   headers: { "User-Agent": "Mozilla/5.0" },
-  // tlsConfig: { profile: "chrome_133" },  // Go 插件可用：後端自動代理並偽裝 TLS 指紋
+  // 鏡像上的 TLS 指紋偽裝僅 Go 插件可用
 });
 ```
 
 :::note
-V1 的 `watch()` 直接返回最終播放地址，沒有 `mirror()` 步驟；V2 的 `mirror()` 等價於 V1 的 `watch()`。若 V2 未實現 `mirror()`，宿主會把選中的鏡像地址原樣返回。舊版 V1 的完整寫法見 [JavaScript 插件 V1（舊版）](/docs/developer/js/2-legacy-v1/)。
+V1 的 `watch()` 直接返回最終播放地址，沒有 `mirror()` 步驟；V2 的 `mirror()` 等價於 V1 的 `watch()`。V2 必須實現 `mirror()`，否則播放時會報錯 `not implement mirror`。舊版 V1 的完整寫法見 [JavaScript 插件 V1（舊版）](/docs/developer/js/2-legacy-v1/)。
 
-`watch()` 接受的兩種結構：`{ groups: [{ title, mirrors: [{ name, url, headers }] }] }`（數組形式），或 `{ groups: { "Server 1": [...] } }`（以分組名為 key 的對象形式，推薦，與示例代碼一致）。
+`watch()` 接受的兩種結構：`{ groups: [{ title, mirrors: [{ name, url, headers }] }] }`（數組形式），或 `{ groups: { "Server 1": [...] } }`（以分組名為 key 的對象形式）。推薦數組形式：它會保留你的順序，對象形式則按分組名排序。
 :::
 
 ## Node 模塊（require）
@@ -108,7 +160,7 @@ const zlib = require("zlib");               // 壓縮/解壓（見下表）
 這些模塊由宿主**預編譯進 goja**，因此只能在 JS 插件裡 `require`，不能像在普通 Node 項目裡那樣安裝任意 npm 包。若需要某個尚未內置的庫，請向 miru-core 提 Issue 申請加入。
 :::
 
-此外運行環境中還有全局對象 `crypto`（`crypto.getRandomValues`，單次最多 65536 字節）。
+此外還有以下全局對象：`crypto`（`crypto.getRandomValues`，單次最多 65536 字節）、`URL`、`atob` / `btoa`，以及與請求共用 Cookie 的 `getCookies(url)` / `setCookies(url, [...])`。
 
 ## 完整示例
 
@@ -131,7 +183,7 @@ var latest = async (page) => {
 };
 
 var search = async (kw, page) => {
-  const json = await Miru.request(`/api/search?kw=${kw}&page=${page}`);
+  const json = await Miru.request(`/api/search?kw=${encodeURIComponent(kw)}&page=${page}`);
   return json.list.map((it) => ({ title: it.title, url: it.id, cover: it.cover }));
 };
 
@@ -141,7 +193,11 @@ var detail = async (url) => {
     title: json.title,
     cover: json.cover,
     desc: json.desc,
-    chapters: json.episodes.map((ep) => ({ title: ep.name, urls: ep.sources.map((s) => s.url) })),
+    tags: json.genres,
+    episodes: json.seasons.map((s) => ({
+      title: s.name,
+      urls: s.episodes.map((ep) => ({ name: ep.name, url: ep.id })),
+    })),
   };
 };
 

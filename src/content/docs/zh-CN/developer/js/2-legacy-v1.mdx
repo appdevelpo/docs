@@ -40,7 +40,7 @@ class Demo extends Extension {
 
 ```javascript
 class Demo extends Extension {
-  async request(url, options) {
+  async latest(page) {
     // 相对 @webSite 的地址；自动尝试 JSON.parse 响应
     const json = await this.request("/api/list?page=1");
     // 完整地址请求
@@ -49,12 +49,14 @@ class Demo extends Extension {
     const { parseHTML } = require("linkedom");
     const { document } = parseHTML(html);
     const title = document.querySelector(".title")?.textContent;
-    return { json, title };
+    return [{ title, url: json.id }];
   }
 }
 ```
 
-`this` 上还提供 `querySelector(content, selector)` / `querySelectorAll(content, selector)` / `getAttributeText(content, selector, attr)` 等便捷方法（基于 linkedom）。
+`this` 上还提供 `querySelector(content, selector)` / `querySelectorAll(content, selector)` / `getAttributeText(content, selector, attr)` 等便捷方法（基于 linkedom）。不支持 `queryXPath`。
+
+需要跨调用保留的数据请存放在 `this` 上（`this.token = ...`）。`this.saveCache` / `this.getCache` 已被移除。请求错误的行为与 [V2](/docs/developer/js/1-get-started/) 相同。
 
 ## 完整示例（V1）
 
@@ -82,7 +84,7 @@ class Demo extends Extension {
   }
 
   async search(keyword, page) {
-    const json = await this.request(`/api/search?kw=${keyword}&page=${page}`);
+    const json = await this.request(`/api/search?kw=${encodeURIComponent(keyword)}&page=${page}`);
     return json.list.map((it) => ({
       title: it.title,
       url: it.id,
@@ -96,9 +98,10 @@ class Demo extends Extension {
       title: json.title,
       cover: json.cover,
       desc: json.desc,
-      chapters: json.episodes.map((ep) => ({
-        title: ep.name,
-        urls: ep.sources.map((s) => s.url),
+      tags: json.genres,
+      episodes: json.seasons.map((s) => ({
+        title: s.name,
+        urls: s.episodes.map((ep) => ({ name: ep.name, url: ep.id })),
       })),
     };
   }

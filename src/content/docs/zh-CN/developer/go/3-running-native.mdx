@@ -5,7 +5,7 @@ description: 以原生 Go 包的方式本地开发与测试 Go 扩展（阶段�
 
 Miru 的 Go 扩展同一份源码可以**两种阶段**驱动。本页讲**阶段一 · 原生 Go（开发期）**：把扩展当成一个普通的 Go package 来写，从而获得完整的 IDE 支持与单测能力。
 
-> 关键点：**阶段一与阶段二（Scriggo 运行）使用同一份源文件**。你在本地用原生 Go 调通的逻辑，运行时会被 Scriggo 原样编译执行，不会出现「本地能跑、装上跑不了」的偏差。运行时如何驱动见 [Scriggo 运行](/docs/developer/go/4-running-scriggo/)。
+> 关键点：**阶段一与阶段二（Scriggo 运行）使用同一份源文件**。你在本地用原生 Go 调通的逻辑，运行时会被 Scriggo 原样编译执行，但 Scriggo 只支持 Go 的一部分特性，发布前请务必也用它运行一遍。运行时如何驱动见 [Scriggo 运行](/docs/developer/go/4-running-scriggo/)。
 
 ## 初始化项目
 
@@ -17,14 +17,14 @@ go get github.com/miru-project/miru-core/pkg/extension/golang/sdk
 
 ## 像普通 Go 包一样编写与调试
 
-`my.extension.go`（与 [详细用法](/docs/developer/go/2-detail-usage/) 中的结构一致，直接 `import sdk`）：
+`my.extension.go`（与 [详细用法](/docs/zh-cn/developer/go/2-detail-usage/) 中的结构一致，直接 `import sdk`）：
 
 ```go
 package myextension
 
 import sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
 
-func Search(pkg, kw string, page int, filter string) ([]sdk.ExtensionListItem, error) {
+func Search(pkg, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListItem, error) {
     // 直接当普通 Go 函数调试，可打断点、可单测
     return []sdk.ExtensionListItem{{Title: kw, URL: "https://example.com/1"}}, nil
 }
@@ -39,10 +39,22 @@ func Search(pkg, kw string, page int, filter string) ([]sdk.ExtensionListItem, e
 ```go
 package myextension
 
-import "testing"
+import (
+    "os"
+    "testing"
+
+    sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+    "github.com/miru-project/miru-core/pkg/network"
+)
+
+// sdk.Fetch 依赖网络层，平时由应用启动时初始化
+func TestMain(m *testing.M) {
+    network.Init()
+    os.Exit(m.Run())
+}
 
 func TestSearch(t *testing.T) {
-    items, err := Search("my.extension", "test", 1, "")
+    items, err := Search("my.extension", "test", 1, sdk.Filter{})
     if err != nil {
         t.Fatal(err)
     }
@@ -81,7 +93,7 @@ func TestSearch(t *testing.T) {
     }
     for _, c := range cases {
         t.Run(c.name, func(t *testing.T) {
-            items, err := Search("my.extension", c.kw, c.page, "")
+            items, err := Search("my.extension", c.kw, c.page, sdk.Filter{})
             if err != nil {
                 t.Fatalf("unexpected error: %v", err)
             }
@@ -97,7 +109,7 @@ func TestSearch(t *testing.T) {
 
 - 临时打印用 `fmt.Printf("DEBUG kw=%q items=%d\n", kw, len(items))`；确认后删除或改用 `log`。
 - 需要带时间戳/行号：`import "log"` 后 `log.Printf(...)`。
-- Scriggo 运行期看不到你的 `fmt` 输出（那是宿主侧），所以**所有要看的输出请在阶段一用 `go test` 验证**。
+- Scriggo 运行期，`fmt.Print` / `Printf` / `Println` 会输出到 Miru 的开发者日志；`log` 包的输出则不会。
 
 ### 断点调试（Delve）
 
@@ -116,7 +128,7 @@ dlv debug                          # 若有 main 可调试
 - 提交前跑 `go vet ./...` 和 `go build ./...` 做静态检查，避免把 Scriggo 不支持的低级错误（如未使用的变量）带进运行期。
 
 :::tip
-推荐流程：**先在阶段一用原生 Go + `go test` 把每个入口函数的返回结构调对**，再把源文件放进 Miru 扩展目录交给阶段二（Scriggo）运行。两个阶段的返回结构完全一致（见 [数据格式](/docs/developer/5-data/)），所以本地测试通过即代表运行期正确。
+推荐流程：**先在阶段一用原生 Go + `go test` 把每个入口函数的返回结构调对**，再把源文件放进 Miru 扩展目录交给阶段二（Scriggo）运行。两个阶段的返回结构完全一致（见 [数据格式](/docs/developer/5-data/)），所以阶段二主要是确认 Scriggo 能编译你的代码。
 :::
 
-miru-core 仓库内的 `pkg/extension/golang/extensions/example` 就是这种「一份源码、两阶段通用」的范例——它既能被原生 Go 直接 `import` 调用，也能被 Scriggo 编译运行。
+miru-core 仓库内的 `pkg/extension/golang/testdata/example` 就是这种「一份源码、两阶段通用」的范例——它既能被原生 Go 直接 `import` 调用，也能被 Scriggo 编译运行。

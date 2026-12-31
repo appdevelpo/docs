@@ -22,12 +22,28 @@ Miru Alpha 的扩展同时支持两种语言运行时：**JavaScript（goja）**
 2. **开始开发**：填写扩展元数据，并选择你使用的语言（JavaScript 或 Go）。
 3. **语言开发指南**：进入对应语言的页面——
    - **JavaScript 扩展**：[快速开始（V2）](/docs/developer/js/1-get-started/)（推荐）/ [旧版 V1](/docs/developer/js/2-legacy-v1/)（兼容）/ [数据格式（V2 / V1 旧版）](/docs/developer/5-data/)。
-   - **Go 扩展**：[快速开始](/docs/developer/go/1-get-started/) → [详细用法](/docs/developer/go/2-detail-usage/) → [原生 Go 运行](/docs/developer/go/3-running-native/) / [Scriggo 运行](/docs/developer/go/4-running-scriggo/) → [数据格式](/docs/developer/5-data/)。
+   - **Go 扩展**：[快速开始](/docs/developer/go/1-get-started/) → [详细用法](/docs/zh-cn/developer/go/2-detail-usage/) → [原生 Go 运行](/docs/developer/go/3-running-native/) / [Scriggo 运行](/docs/developer/go/4-running-scriggo/) → [数据格式](/docs/developer/5-data/)。
    
-   这些页面包含该语言的入口函数、请求/缓存 API、内置模块（`require` / `sdk`）与可运行示例，是你编写扩展时主要参考的页面。
+   这些页面包含该语言的入口函数、请求与状态 API、内置模块（`require` / `sdk`）与可运行示例，是你编写扩展时主要参考的页面。
 4. **数据格式**（[数据格式（V2 / V1 旧版）](/docs/developer/5-data/)）：所有入口方法的入参与返回结构参考；V2 为当前标准，V1 旧版仅作兼容保留，二者按类型播放结构一致。
 
 :::tip
 不确定选哪种语言？想快速上手、门槛低就选 **JavaScript（goja）**；需要复杂解析或复用 Go 生态库就选 **Go（Scriggo）**。两种扩展的元数据与返回结构完全一致。
 :::
 
+## 更新现有扩展
+
+截至 `miru_core` `c958533`（2026-12-29），与扩展作者相关的变更：
+
+**必须修改**
+
+- **缓存 API 已移除**：`sdk.SaveCache` / `GetCache` 与 `Miru.saveCache` / `getCache` 不再存在。请改用包级变量（[Go](/docs/zh-cn/developer/go/2-detail-usage/)）或全局变量（[JavaScript](/docs/developer/js/1-get-started/)）保存状态。
+- **Go 的 `Search`**：最后一个参数必须是 `filter sdk.Filter`，而不是 `filter string`。
+- **JavaScript 的 `detail`**：请返回 `episodes`，每一项为 `{ name, url }`。本指南的旧版本写的是 `chapters`，应用会忽略它（[格式](/docs/developer/5-data/)）。
+- **HTTP 错误**：4xx 与 5xx 响应现在视为错误。`sdk.Fetch` 会设置 `errStr`，`Miru.request` 会抛出错误。
+
+**新增**
+
+- Go 支持带名称的剧集（`ExtensionEpisode`），详情页支持 `tags`。
+- 文本筛选、JavaScript 标准 `fetch`，以及用于编码 HLS 流的 `Playlists`。
+- 错误会显示你的源文件行号（[详情](/docs/developer/go/4-running-scriggo/)）。

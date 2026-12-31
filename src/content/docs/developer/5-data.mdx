@@ -21,7 +21,7 @@ V1 與 V2 的核心區別在 `watch`：V1 的 `watch()` **直接返回最終播�
 
 ```javascript
 latest(page: number)
-search(kw: string, page: number, filter?: string)
+search(kw: string, page: number, filter: { [key: string]: string[] } | null)
 detail(url: string)
 watch(url: string)
 mirror(url: string)
@@ -35,7 +35,7 @@ load(){}
 
 ```go
 func Latest(pkg string, page int) ([]sdk.ExtensionListItem, error)
-func Search(pkg string, kw string, page int, filter string) ([]sdk.ExtensionListItem, error)
+func Search(pkg string, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListItem, error)
 func Detail(pkg, url string) (*sdk.ExtensionDetail, error)
 func Watch(pkg, url string) (*sdk.ExtensionWatch, error)
 func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error)
@@ -102,12 +102,12 @@ export interface Detail {
   title: string;
   cover: string;
   desc?: string;
-  description?: string;
+  tags?: string[];
   headers?: { [key: string]: string };
-  chapters?: Chapter[];
+  episodes?: EpisodeGroup[];
 }
 
-export interface Chapter {
+export interface EpisodeGroup {
   title: string;
   urls: {
     name: string;
@@ -127,11 +127,18 @@ type ExtensionDetail struct {
 	Description string                  `json:"description,omitempty"`
 	Chapters    []ExtensionEpisodeGroup `json:"chapters,omitempty"`
 	Headers     map[string]string       `json:"headers,omitempty"`
+	Tags        []string                `json:"tags,omitempty"`
 }
 
 type ExtensionEpisodeGroup struct {
-	Title string   `json:"title"`
-	URLs  []string `json:"urls,omitempty"`
+	Title    string             `json:"title"`
+	Episodes []ExtensionEpisode `json:"episodes,omitempty"`
+	URLs     []string           `json:"urls,omitempty"` // 舊寫法，沒有劇集名稱
+}
+
+type ExtensionEpisode struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
 }
 ```
 
@@ -143,18 +150,21 @@ type ExtensionEpisodeGroup struct {
   "title": "One Piece",
   "cover": "https://example.com/covers/one-piece.jpg",
   "desc": "Gol D. Roger was known as the Pirate King...",
-  "chapters": [
+  "tags": ["Action", "Adventure"],
+  "episodes": [
     {
       "title": "East Blue",
-      "urls": ["https://example.com/one-piece/ep/1", "..."]
+      "urls": [{ "name": "Episode 1", "url": "https://example.com/one-piece/ep/1" }]
     },
     {
       "title": "Alabasta",
-      "urls": ["https://example.com/one-piece/ep/62", "..."]
+      "urls": [{ "name": "Episode 62", "url": "https://example.com/one-piece/ep/62" }]
     }
   ]
 }
 ```
+
+以上為 JavaScript 的結構。在 Go 中，同樣的列表放在 `Chapters`，每一集放在 `Episodes`。
 
 ### Watch — `watch` 返回值（V2 鏡像列表）
 
@@ -232,12 +242,6 @@ export interface BangumiWatch {
   headers?: { [key: string]: string };
   audioTrack?: string;
   subtitles?: { language?: string; title: string; url: string }[];
-  tlsConfig?: {
-    profile: string;
-    userAgent?: string;
-    disableRedirect?: boolean;
-    insecureSkipVerify?: boolean;
-  };
 }
 ```
 
@@ -252,6 +256,7 @@ type ExtensionBangumiWatchMirror struct {
 	Subtitles  []ExtensionBangumiWatchMirrorSubtitle `json:"subtitles,omitempty"`
 	AudioTrack string                                `json:"audioTrack,omitempty"`
 	TLSConfig  *TLSConfig                            `json:"tlsConfig,omitempty"`
+	Playlists  map[string]string                     `json:"-"` // 解碼後的 HLS 播放列表，以 URL 為鍵
 }
 
 type TLSConfig struct {
@@ -282,7 +287,7 @@ type TLSConfig struct {
 ```
 
 :::note
-設置 `tlsConfig` 後，後端會自動將鏡像中的所有 URL 改寫為 localhost 代理 URL。插件作者始終返回**原始上游 URL**。
+始終返回**原始上游 URL**。後端會代理鏡像的每個 URL 並攜帶其 `headers`。`tlsConfig`（以瀏覽器 TLS 指紋抓取）與 `Playlists` 僅 Go 插件可用。
 :::
 
 ### MangaWatch / FikushonWatch
@@ -336,7 +341,13 @@ type ExtensionFikushonWatchMirror struct {
 <TabItem label="JavaScript">
 
 ```javascript
-// 僅 @type all 擴展使用，manga / fikushon / bangumi 三者只填充一個
+// @type all 插件的 mirror() 返回值；watch() 仍返回 WatchList。
+// 三者只填充一個。
+export interface AllMirror {
+  manga?: MangaWatch;
+  fikushon?: FikushonWatch;
+  bangumi?: BangumiWatch;
+}
 ```
 
 </TabItem>

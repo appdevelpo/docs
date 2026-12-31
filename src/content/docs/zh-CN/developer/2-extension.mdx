@@ -28,6 +28,7 @@ Miru Alpha 的扩展系统同时支持 **JavaScript** 与 **Go** 两种语言运
 // @type         bangumi
 // @webSite      https://example.com/
 // @apiVersion   2
+// @nsfw         false
 // ==/MiruExtension==
 ```
 
@@ -35,13 +36,14 @@ Miru Alpha 的扩展系统同时支持 **JavaScript** 与 **Go** 两种语言运
 必填字段：`@name`、`@version`、`@package`、`@webSite`、`@type`、`@apiVersion`。
 - `@package` **必须**与扩展文件名一致（不含 `.js` / `.go` 后缀）。
 - `@type` 决定扩展的内容类型，可选值：`bangumi`（动画）、`manga`（漫画）、`fikushon`（小说）、`all`（三者合一）。
-- `@apiVersion`：JS 扩展填 `2` 使用新版 API（推荐）；Go 扩展默认即为 V2，可省略。
-- `@license`、`@lang`、`@icon`、`@description`、`@tags` 等为可选项。
+- `@type` 只接受上述四个值，其它值会导致加载失败。
+- `@apiVersion`：JS 扩展必须填 `2` 才会使用新版 API；缺失或填其它值时按 V1 运行。Go 扩展始终为 V2，可省略。
+- `@license`、`@lang`、`@icon`、`@description`、`@tags`（逗号分隔）、`@nsfw`（`true` / `false`）为可选项。
 :::
 
 ## 选择运行时
 
-元数据写好后，按你的语言选择对应的开发指南，其中包含完整的入口函数、请求/缓存 API 与可运行示例：
+元数据写好后，按你的语言选择对应的开发指南，其中包含完整的入口函数、请求/设置 API 与可运行示例：
 
 - **JavaScript**：[JavaScript 扩展 V2（goja）](/docs/developer/js/1-get-started/)（推荐）；沿用旧写法的请看 [JavaScript 扩展 V1（旧版）](/docs/developer/js/2-legacy-v1/)。
 - **Go**：[Go 扩展（Scriggo）](/docs/developer/go/1-get-started/)

@@ -9,12 +9,12 @@ This page covers **creating the extension file and declaring entry points**. For
 
 ## Create the Extension File
 
-### Use the Template Repository (Recommended)
+### Use the Development Repository (Recommended)
 
-Clone the [miru_extension_template](https://github.com/appdevelpo/miru_extension_template) repository to get started:
+Clone [appdevelpo/repo](https://github.com/appdevelpo/repo). It holds published extensions you can copy from (`repo/golang/`) and a test bench (`plug/`); see [Environment Setup](/docs/en/developer/1-environment/) for how to run it. It replaces the deprecated `miru_extension_template`.
 
 ```bash
-git clone https://github.com/appdevelpo/miru_extension_template.git my-extension
+git clone --recurse-submodules https://github.com/appdevelpo/repo.git
 ```
 
 ### Manual Setup
@@ -34,15 +34,22 @@ import sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
 
 // Argument order: pkg string first, then the business arguments
 func Latest(pkg string, page int) ([]sdk.ExtensionListItem, error) { /* ... */ }
-func Search(pkg string, kw string, page int, filter string) ([]sdk.ExtensionListItem, error) { /* ... */ }
+func Search(pkg string, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListItem, error) { /* ... */ }
 func Detail(pkg, url string) (*sdk.ExtensionDetail, error) { /* ... */ }
 func Watch(pkg, url string) (*sdk.ExtensionWatch, error) { /* mirror list (or ExtensionAllMirror for @type all) */ }
 func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error) { /* resolve final playback shape */ }
+func CreateFilter(pkg string, filter sdk.Filter) map[string]sdk.FilterDefinition { /* search filters (optional) */ }
 func Load() { /* runs once when the extension loads (optional) */ }
 ```
 
 :::tip
 `Watch` accepts only two return shapes: the generic V2 `ExtensionWatch` (grouped mirror list, resolved later by `Mirror`), or the combined `ExtensionAllMirror` (only for `@type all`, holding the manga/fikushon/bangumi members). **A standalone per-type watch shape (manga/fikushon/bangumi) is not a valid `Watch` return** — those only appear as members of `ExtensionAllMirror` or as the return of `Mirror`.
+:::
+
+`Mirror` returns the type that matches your `@type`: `*sdk.ExtensionBangumiWatchMirror`, `*sdk.ExtensionMangaWatchMirror`, `*sdk.ExtensionFikushonWatchMirror`, or `*sdk.ExtensionAllMirror` for `all`.
+
+:::caution
+The `filter` parameter must be `sdk.Filter`. Older examples used `filter string`, which now fails on every search with `reflect: Call using runtime.Filter as type string`.
 :::
 
 ## Submitting Extensions

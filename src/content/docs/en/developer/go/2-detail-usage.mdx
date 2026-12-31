@@ -12,20 +12,20 @@ The `sdk` package exports the following types directly (all are aliases of miru-
 | Type | Purpose |
 | :- | :- |
 | `sdk.ExtensionListItem` | List item: `Title` / `URL` / `Cover` / `Update` / `Image` / `Type` / `Headers` |
-| `sdk.ExtensionDetail` | Detail: `Title` / `URL` / `Cover` / `Desc` / `Description` / `Chapters []ExtensionEpisodeGroup` / `Headers` (`Desc` and `Description` are interchangeable) |
-| `sdk.ExtensionEpisodeGroup` | Chapter group inside detail: `Title` + `URLs []string` |
+| `sdk.ExtensionDetail` | Detail: `Title` / `URL` / `Cover` / `Desc` / `Description` / `Chapters []ExtensionEpisodeGroup` / `Headers` / `Tags []string` (`Desc` and `Description` are interchangeable; `Tags` are shown as chips) |
+| `sdk.ExtensionEpisodeGroup` | Chapter group inside detail: `Title` + `Episodes []ExtensionEpisode` (`Name` / `URL`). The older `URLs []string` still works but has no episode names |
 | `sdk.ExtensionWatch` | Generic `Watch` return: grouped mirror list `Groups []ExtensionMirrorGroup` |
 | `sdk.ExtensionMirrorGroup` / `sdk.ExtensionMirror` | Mirror group / single mirror: `Name` / `URL` / `Headers` |
 | `sdk.ExtensionAllMirror` | `Watch` return for `@type all`: `Manga` / `Fikushon` / `Bangumi` members |
 | `sdk.ExtensionMangaWatchMirror` | Manga: `URLs []string` + `Headers` |
 | `sdk.ExtensionFikushonWatchMirror` | Novel: `Content []string` + `Title` + `Subtitle` |
-| `sdk.ExtensionBangumiWatchMirror` | Anime: `Type` (hls/mp4/torrent/magnet) / `URL` / `Subtitles` / `Headers` / `AudioTrack` / `TLSConfig` |
-| `sdk.ExtensionBangumiWatchMirrorSubtitle` | Subtitle: `Language` / `Title` / `URL` |
+| `sdk.ExtensionBangumiWatchMirror` | Anime: `Type` (hls/mp4/torrent/magnet) / `URL` / `Subtitles` / `Headers` / `AudioTrack` / `TLSConfig` / `Playlists` |
+| `sdk.ExtensionBangumiWatchMirrorSubtitle` | Subtitle: `Language` (`*string`, optional) / `Title` / `URL` |
 | `sdk.TLSConfig` | Browser-fingerprint request config: `Profile` / `UserAgent` / `DisableRedirect` / `InsecureSkipVerify` |
 
-Content-type constants: `sdk.HLS`, `sdk.MP4`, `sdk.Magnet` (note there is no `sdk.Torrent` constant — the torrent content-type string is `"torrent"` and the URL carries the raw `.torrent` link or `magnet:` URI).
+Content-type constants: `sdk.HLS`, `sdk.MP4`, `sdk.Torrent`, `sdk.Magnet`.
 
-## Requests and Cache
+## Requests
 
 ```go
 // HTTP request: returns body / status code / error string
@@ -36,14 +36,13 @@ body, status, errStr := sdk.Fetch("https://example.com/api", "GET", map[string]s
 // Browser-fingerprint (tls-client) request, to bypass Cloudflare etc.
 body, _, _ = sdk.Fetch(url, "GET", headers, "", &sdk.TLSConfig{Profile: "chrome_133"})
 
-// For mirror URLs, set TLSConfig on ExtensionBangumiWatchMirror and the
-// backend auto-proxies all URLs. Raw .torrent / magnet: URLs are passed
-// through as-is (no TLSConfig needed).
-
-// Persist state across functions (each request recompiles a fresh Scriggo VM)
-sdk.SaveCache("key", value)
-v, ok := sdk.GetCache("key")
+// Load a page in a browser, for sites that need JavaScript to pass a check
+page := sdk.OpenWebView(url, "GET", nil, "")
+if page.Err != "" { /* ... */ }
+html := page.Body
 ```
+
+`errStr` is empty on success. It is also set for HTTP 4xx and 5xx responses (`"HTTP 404 Not Found"`), and in that case `body` and `status` still hold the server's response. A `status` of 0 means no response arrived.
 
 ## TLS Fingerprinting and Proxy
 
@@ -65,7 +64,7 @@ to make requests that look like they come from a real Chrome browser.
 
 | Context | Purpose | How it works |
 | :-- | :-- | :-- |
-| **On a mirror** (`ExtensionBangumiWatchMirror.TLSConfig`) | Proxy video playback streams | The backend rewrites **all** URLs (main + subtitles) in the mirror into localhost proxy URLs. The Flutter player fetches via the backend, which uses tls-client to reach upstream. |
+| **On a mirror** (`ExtensionBangumiWatchMirror.TLSConfig`) | Play a video stream with a browser fingerprint | The backend already proxies every mirror (main URL and subtitles) and sends the mirror's `Headers`. `TLSConfig.Profile` makes it use tls-client for those requests. |
 | **With `sdk.Fetch`** | Make HTTP requests during `Detail()` / `Search()` | The backend performs a single server-side request with the specified TLS fingerprint and returns the response body directly to your code. |
 
 :::caution[All URLs inside mirrors are raw and unproxied]
@@ -76,8 +75,7 @@ and the backend handles proxying automatically.
 
 ### How proxy URLs work
 
-When the backend rewrites a URL via `TLSConfig` on the mirror, it produces a
-host-relative proxy URL like:
+The backend turns each mirror URL into a localhost proxy URL like:
 
 ```
 http://127.0.0.1:3000/proxy/video.m3u8?__u=<base64-encoded-raw-url>&__h=<base64-encoded-headers>
@@ -85,7 +83,7 @@ http://127.0.0.1:3000/proxy/video.m3u8?__u=<base64-encoded-raw-url>&__h=<base64-
 
 The Flutter video player requests this localhost URL. The backend:
 1. Decodes the original URL and headers from the query parameters
-2. Fetches the upstream resource using tls-client with the configured fingerprint
+2. Fetches the upstream resource with the mirror's headers, using tls-client if a fingerprint is configured
 3. Streams the response back to the player
 
 This means the Flutter client **never** talks to the upstream CDN directly — all
@@ -95,8 +93,7 @@ TLS fingerprinting, CORS, and hotlink-protection issues are handled server-side.
 
 - **Torrent / Magnet URLs**: For `type: "torrent"` or `type: "magnet"`, the URL
   carries the raw `.torrent` link or `magnet:` URI. Do **not** set `TLSConfig` on
-  these — torrent resolution is handled by the frontend or a separate backend
-  endpoint, not by the mirror proxy.
+  these — the backend resolves torrents itself, not through the mirror proxy.
 
 ## Using the `sdk` package in Scriggo (worked examples)
 
@@ -105,33 +102,34 @@ The snippets below put the `sdk` calls above into real entry functions. The `sdk
 ### Fetch with TLSConfig (scraping a detail page)
 
 ```go
-import sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+import (
+    "fmt"
+
+    sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+)
 
 func Detail(pkg, url string) (*sdk.ExtensionDetail, error) {
-    // Plain request: body is the response body, status is the code, errStr is an error message
-    body, status, errStr := sdk.Fetch(url, "GET", map[string]string{
-        "User-Agent": "Mozilla/5.0",
-        "Referer":    "https://example.com/",
-    }, "", nil)
+    headers := map[string]string{"Referer": "https://example.com/"}
+
+    // Plain request
+    body, status, errStr := sdk.Fetch(url, "GET", headers, "", nil)
+    if status == 403 {
+        // Blocked: try again with a browser fingerprint
+        body, status, errStr = sdk.Fetch(url, "GET", headers, "", &sdk.TLSConfig{Profile: "chrome_133"})
+    }
     if errStr != "" {
         return nil, fmt.Errorf("fetch failed (status %d): %s", status, errStr)
     }
 
-    // To bypass Cloudflare / fingerprint checks, add a TLSConfig
-    body, _, _ = sdk.Fetch(url, "GET", headers, "", &sdk.TLSConfig{
-        Profile:            "chrome_133",
-        InsecureSkipVerify: true,
-    })
-
-    // For cross-origin media, URLs in Chapters[].URLs are fetched by the
-    // frontend via the proxy endpoint when TLSConfig is set on the mirror
-
     return &sdk.ExtensionDetail{
-        Title:   "Example",
-        Cover:   "https://example.com/cover.jpg",
-        Desc:    body,
+        Title: "Example",
+        Cover: "https://example.com/cover.jpg",
+        Desc:  body, // parse the real description in practice
+        Tags:  []string{"Action", "Drama"},
         Chapters: []sdk.ExtensionEpisodeGroup{
-            {Title: "Ep 1", URLs: []string{"https://cdn.example.com/a.m3u8"}},
+            {Title: "Season 1", Episodes: []sdk.ExtensionEpisode{
+                {Name: "Episode 1", URL: "https://example.com/ep/1"},
+            }},
         },
     }, nil
 }
@@ -139,31 +137,24 @@ func Detail(pkg, url string) (*sdk.ExtensionDetail, error) {
 
 ### Torrent / Magnet mirror (raw URL passthrough)
 
-For torrent or magnet content, the extension simply returns the raw `.torrent` link or `magnet:` URI. No parsing or resolution is needed — the frontend handles it.
+For torrent or magnet content, the extension simply returns the raw `.torrent` link or `magnet:` URI. The backend resolves it into a file list for the player.
 
 ```go
 func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error) {
-    // Torrent file URL — just pass it through as-is
-    return &sdk.ExtensionBangumiWatchMirror{
-        Type: sdk.HLS, // or the raw string "torrent" / "magnet"
-        URL:  "https://example.com/files/ep1.torrent",
-    }, nil
-
-    // Magnet link
-    return &sdk.ExtensionBangumiWatchMirror{
-        Type: sdk.Magnet,
-        URL:  "magnet:?xt=urn:btih:abc123def456&dn=One+Piece+EP1",
-    }, nil
+    if strings.HasPrefix(url, "magnet:") {
+        return &sdk.ExtensionBangumiWatchMirror{Type: sdk.Magnet, URL: url}, nil // magnet:?xt=urn:btih:...
+    }
+    return &sdk.ExtensionBangumiWatchMirror{Type: sdk.Torrent, URL: url}, nil // https://example.com/files/ep1.torrent
 }
 ```
 
-### TLSConfig on Mirror (auto-proxy with TLS fingerprint)
+### TLSConfig on Mirror (playback with a TLS fingerprint)
 
-For HLS/MP4 streams that need TLS fingerprinting (e.g. Cloudflare-fronted CDNs), set `TLSConfig` on the mirror struct. The backend automatically rewrites every URL into a proxy URL:
+For HLS/MP4 streams that need TLS fingerprinting (e.g. Cloudflare-fronted CDNs), set `TLSConfig` on the mirror struct:
 
 ```go
 func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error) {
-    // The backend will auto-proxy this URL with chrome_133 TLS fingerprint
+    lang := "en" // Language is a *string
     return &sdk.ExtensionBangumiWatchMirror{
         Type: sdk.HLS,
         URL:  "https://cdn.example.com/video.m3u8",
@@ -171,10 +162,10 @@ func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error) {
             "Referer": "https://example.com/",
         },
         TLSConfig: &sdk.TLSConfig{
-            Profile: "chrome_133", // backend rewrites all URLs to go through /proxy/
+            Profile: "chrome_133",
         },
         Subtitles: []sdk.ExtensionBangumiWatchMirrorSubtitle{
-            {Language: "en", Title: "English", URL: "https://cdn.example.com/subs/en.vtt"},
+            {Language: &lang, Title: "English", URL: "https://cdn.example.com/subs/en.vtt"},
         },
     }, nil
 }
@@ -182,27 +173,56 @@ func Mirror(pkg, url string) (*sdk.ExtensionBangumiWatchMirror, error) {
 
 The Flutter client receives proxy URLs like `http://127.0.0.1:3000/proxy/video.m3u8?__u=<encoded>`, so the video player talks only to localhost — all proxying and TLS fingerprinting is handled server-side.
 
-### SaveCache / GetCache (persisting state across functions)
+### Playlists (serving a decoded HLS playlist)
+
+Some sites encode or encrypt their `.m3u8` so that no player can read it. Decode it in `Mirror` and return the text in `Playlists`, keyed by the playlist's absolute URL. The backend serves that text when the player asks for the URL, and fetches keys and segments as usual.
 
 ```go
-func Search(pkg, kw string, page int, filter string) ([]sdk.ExtensionListItem, error) {
-    token, ok := sdk.GetCache("token")
-    if !ok {
-        // Log in on first call and cache the token for later calls
-        body, _, _ := sdk.Fetch("https://example.com/login", "POST", nil, "", nil)
+return &sdk.ExtensionBangumiWatchMirror{
+    Type:      sdk.HLS,
+    URL:       playlistURL,
+    Playlists: map[string]string{playlistURL: decoded}, // must start with #EXTM3U
+}, nil
+```
+
+## Keeping State Between Calls
+
+Each call runs in a fresh Scriggo VM, but the host saves your **package-level variables** after every call and restores them before the next one. Use them for tokens, cookies and parsed data. This replaces `sdk.SaveCache` / `sdk.GetCache`, which no longer exist.
+
+```go
+import (
+    "fmt"
+    "net/url"
+
+    sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+)
+
+var token string // package-level: kept between calls
+
+func Search(pkg, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListItem, error) {
+    if token == "" {
+        body, _, errStr := sdk.Fetch("https://example.com/login", "POST", nil, "", nil)
+        if errStr != "" {
+            return nil, fmt.Errorf("login: %s", errStr)
+        }
         token = body // parse the real token in practice
-        sdk.SaveCache("token", token)
     }
-    body, _, _ := sdk.Fetch("https://example.com/search?kw="+kw, "GET",
+    _, _, errStr := sdk.Fetch("https://example.com/search?kw="+url.QueryEscape(kw), "GET",
         map[string]string{"Authorization": token}, "", nil)
-    // ...parse body into []sdk.ExtensionListItem
-    return nil, nil
+    if errStr != "" {
+        return nil, fmt.Errorf("search: %s", errStr)
+    }
+    return nil, nil // parse the response body in practice
 }
 ```
 
-:::tip
-Every time the host calls an entry function it recompiles and runs a fresh Scriggo VM, so local variables are not preserved across calls. Anything you must reuse (tokens, cookies, ...) must go through `sdk.SaveCache` / `sdk.GetCache` (values are `string`).
-:::
+What to know:
+
+- State lives in memory only. It is lost when the app restarts or the extension file changes; use [settings](/docs/en/developer/go/sdk-api-reference/) for anything permanent.
+- A variable initialized by a function call needs an explicit type: write `var seen map[string]bool = load()`, not `var seen = load()`.
+- Functions and channels are not kept.
+- Assigning to a nested field of a package variable (`cfg.Nested.Flag = true`) has no effect in Scriggo. Assign the inner struct as a whole instead.
+- State is saved when a call returns an error, but not when it panics.
 
 ## Complete Example
 
@@ -223,7 +243,7 @@ package example
 
 import sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
 
-func Search(pkg, kw string, page int, filter string) ([]sdk.ExtensionListItem, error) {
+func Search(pkg, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListItem, error) {
     return []sdk.ExtensionListItem{
         {Title: "Example 1", URL: "https://example.com/1", Cover: "https://example.com/1.jpg", Type: "manga"},
     }, nil
@@ -265,7 +285,7 @@ Miru's Go extensions are compiled and run by the [Scriggo](https://scriggo.com/l
 - **Method declarations**: you cannot define methods on types; only package-level functions.
 - **Interface type definitions**: you cannot write `type X interface { ... }` to define your own interfaces.
 - **Assigning to non-variables in `for range`**: e.g. `for i, (&s).field = range ...` is unsupported.
-- **Importing `unsafe` / `runtime`**: Scriggo cannot `import "unsafe"` or `import "runtime"`.
+- **Importing `unsafe`**: Scriggo cannot `import "unsafe"`.
 - **Labeled `continue` / `break`**: `label:` jumps are unsupported.
 - **Compiling non-main packages without importing them**: an extension file is usually a standalone package and cannot `import` and compile another extension package directly.
 
@@ -297,8 +317,8 @@ To speed up interpreted execution, Scriggo caps each function (exceeding a cap f
 - **Use only package-level functions and structs**: don't try to define methods or interface types; write plain `func`s.
 - **Avoid `reflect` / `fmt %T`**: read return shapes with the SDK-provided types rather than reflecting on custom types.
 - **Keep single-file complexity in check**: don't cram huge numbers of constants, types, or closures into one function; split into multiple entry functions when needed.
-- **Don't rely on `unsafe` / `runtime`**: route networking and proxying through `sdk.Fetch` / `TLSConfig` on mirrors, not low-level packages.
-- **Use `sdk.SaveCache` for state, not globals**: each request recompiles a fresh Scriggo VM, so package-level globals are not preserved across calls.
+- **Don't rely on `unsafe`**: route networking through `sdk.Fetch` / `TLSConfig` on mirrors, not low-level packages.
+- **Keep state in package-level variables**: see [Keeping State Between Calls](#keeping-state-between-calls).
 
 ## Importable Packages
 
@@ -308,12 +328,12 @@ The current exported list mainly includes:
 
 - Standard library: `fmt`, `strings`, `strconv`, `regexp`, `encoding/json`, `encoding/xml`, `encoding/base64`, `net/http`, `net/url`, `crypto/*`, `math`, `time`, `io`, `os`, `sync`, `reflect`, `sort`, `context`, `bufio`, `bytes`, `path/filepath`, `html`, `image`, etc. (full list per source).
 - Built-in miru packages:
-  - `github.com/miru-project/miru-core/pkg/extension/golang/sdk` — the extension dev SDK (requests, cache, ...).
+  - `github.com/miru-project/miru-core/pkg/extension/golang/sdk` — the extension dev SDK (requests, filters, settings, ...).
   - `github.com/miru-project/miru-core/pkg/extension/golang/runtime` — runtime helpers.
-- Third-party packages that miru-core already depends on: `github.com/bogdanfinn/tls-client` (browser-fingerprint requests), `github.com/PuerkitoBio/goquery` (HTML parsing), `structs`, etc.
+- Third-party packages that miru-core already depends on: `github.com/bogdanfinn/tls-client` (browser-fingerprint requests), `github.com/PuerkitoBio/goquery` (HTML parsing), `github.com/klauspost/compress/zstd` (zstd).
 
 :::note
-**You cannot arbitrarily import any third-party package from an extension.** For example `import "github.com/some/random/pkg"` will fail to compile because that package is not part of the miru-core backend and therefore not exported in `packages.go`. `unsafe` / `runtime` are also off-limits in Scriggo (see above).
+**You cannot arbitrarily import any third-party package from an extension.** For example `import "github.com/some/random/pkg"` will fail to compile because that package is not part of the miru-core backend and therefore not exported in `packages.go`. `unsafe` is also off-limits, and so are `slices` and other generic-only packages.
 
 If you genuinely need a package that is not yet exported, open a **new Issue** in the [miru-core repo](https://github.com/miru-project/miru-core) describing the need (package name, use case, why the SDK can't do it today); maintainers will evaluate adding it as a dependency of miru-core and registering it in `packages.go`.
 :::

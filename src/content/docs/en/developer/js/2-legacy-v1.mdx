@@ -40,7 +40,7 @@ Unimplemented methods default to `throw new Error("not implement ...")` and only
 
 ```javascript
 class Demo extends Extension {
-  async request(url, options) {
+  async latest(page) {
     // relative to @webSite; auto JSON.parse's the response
     const json = await this.request("/api/list?page=1");
     // absolute URL request
@@ -49,12 +49,14 @@ class Demo extends Extension {
     const { parseHTML } = require("linkedom");
     const { document } = parseHTML(html);
     const title = document.querySelector(".title")?.textContent;
-    return { json, title };
+    return [{ title, url: json.id }];
   }
 }
 ```
 
-`this` also exposes convenience methods `querySelector(content, selector)` / `querySelectorAll(content, selector)` / `getAttributeText(content, selector, attr)` (all backed by linkedom).
+`this` also exposes convenience methods `querySelector(content, selector)` / `querySelectorAll(content, selector)` / `getAttributeText(content, selector, attr)` (all backed by linkedom). `queryXPath` is not supported.
+
+To keep data between calls, store it on `this` (`this.token = ...`). `this.saveCache` / `this.getCache` no longer exist. Request errors behave as in [V2](/docs/en/developer/js/1-get-started/).
 
 ## Complete Example (V1)
 
@@ -82,7 +84,7 @@ class Demo extends Extension {
   }
 
   async search(keyword, page) {
-    const json = await this.request(`/api/search?kw=${keyword}&page=${page}`);
+    const json = await this.request(`/api/search?kw=${encodeURIComponent(keyword)}&page=${page}`);
     return json.list.map((it) => ({
       title: it.title,
       url: it.id,
@@ -96,9 +98,10 @@ class Demo extends Extension {
       title: json.title,
       cover: json.cover,
       desc: json.desc,
-      chapters: json.episodes.map((ep) => ({
-        title: ep.name,
-        urls: ep.sources.map((s) => s.url),
+      tags: json.genres,
+      episodes: json.seasons.map((s) => ({
+        title: s.name,
+        urls: s.episodes.map((ep) => ({ name: ep.name, url: ep.id })),
       })),
     };
   }

@@ -5,7 +5,7 @@ description: Develop and test a Go extension locally as a native Go package (Sta
 
 A Miru Go extension's single source file can be driven in **two stages**. This page covers **Stage 1 · Native Go (development)**: write the extension as an ordinary Go package to get full IDE support and unit testing.
 
-> Key point: **Stage 1 and Stage 2 (Running with Scriggo) use the same source file.** Logic you get working locally with native Go is compiled and executed unchanged by Scriggo at runtime, so there is no "works locally but fails once installed" gap. How the host drives it at runtime is on [Running with Scriggo](/docs/en/developer/go/4-running-scriggo/).
+> Key point: **Stage 1 and Stage 2 (Running with Scriggo) use the same source file.** Logic you get working locally with native Go is compiled and executed unchanged by Scriggo at runtime, but Scriggo supports only part of Go, so also run the extension through it before you publish. How the host drives it at runtime is on [Running with Scriggo](/docs/en/developer/go/4-running-scriggo/).
 
 ## Initialize the project
 
@@ -24,7 +24,7 @@ package myextension
 
 import sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
 
-func Search(pkg, kw string, page int, filter string) ([]sdk.ExtensionListItem, error) {
+func Search(pkg, kw string, page int, filter sdk.Filter) ([]sdk.ExtensionListItem, error) {
     // Debug it like any normal Go function — breakpoints, unit tests, etc.
     return []sdk.ExtensionListItem{{Title: kw, URL: "https://example.com/1"}}, nil
 }
@@ -39,10 +39,22 @@ Add `my.extension_test.go` and confirm each entry function returns the right sha
 ```go
 package myextension
 
-import "testing"
+import (
+    "os"
+    "testing"
+
+    sdk "github.com/miru-project/miru-core/pkg/extension/golang/sdk"
+    "github.com/miru-project/miru-core/pkg/network"
+)
+
+// sdk.Fetch needs the network layer, which the app normally starts
+func TestMain(m *testing.M) {
+    network.Init()
+    os.Exit(m.Run())
+}
 
 func TestSearch(t *testing.T) {
-    items, err := Search("my.extension", "test", 1, "")
+    items, err := Search("my.extension", "test", 1, sdk.Filter{})
     if err != nil {
         t.Fatal(err)
     }
@@ -81,7 +93,7 @@ func TestSearch(t *testing.T) {
     }
     for _, c := range cases {
         t.Run(c.name, func(t *testing.T) {
-            items, err := Search("my.extension", c.kw, c.page, "")
+            items, err := Search("my.extension", c.kw, c.page, sdk.Filter{})
             if err != nil {
                 t.Fatalf("unexpected error: %v", err)
             }
@@ -97,7 +109,7 @@ func TestSearch(t *testing.T) {
 
 - Quick prints: `fmt.Printf("DEBUG kw=%q items=%d\n", kw, len(items))`; remove or switch to `log` once confirmed.
 - For timestamps/line numbers: `import "log"` then `log.Printf(...)`.
-- Your `fmt` output is **not visible at Scriggo runtime** (that's host-side), so **verify everything you need to see via `go test` in Stage 1**.
+- At Scriggo runtime, `fmt.Print` / `Printf` / `Println` go to Miru's developer log; output from the `log` package does not.
 
 ### Breakpoint debugging (Delve)
 
@@ -116,7 +128,7 @@ In VS Code / Zed, configure the Go debugger (built on Delve) for graphical stepp
 - Before submitting, run `go vet ./...` and `go build ./...` to catch low-level issues (e.g. unused variables) before they reach Scriggo runtime.
 
 :::tip
-Recommended flow: **first get each entry function's return shape right in Stage 1 using native Go + `go test`**, then drop the source file into Miru's extension directory for Stage 2 (Scriggo). The return shapes are identical across both stages (see [Data Formats](/docs/en/developer/5-data/)), so a passing local test means it is correct at runtime.
+Recommended flow: **first get each entry function's return shape right in Stage 1 using native Go + `go test`**, then drop the source file into Miru's extension directory for Stage 2 (Scriggo). The return shapes are identical across both stages (see [Data Formats](/docs/en/developer/5-data/)), so what remains to check in Stage 2 is that Scriggo can compile the code.
 :::
 
-The `pkg/extension/golang/extensions/example` package inside miru-core is exactly this "one source, two stages" reference — it can be imported and called directly by native Go, and also compiled and run by Scriggo.
+The `pkg/extension/golang/testdata/example` package inside miru-core is exactly this "one source, two stages" reference — it can be imported and called directly by native Go, and also compiled and run by Scriggo.
